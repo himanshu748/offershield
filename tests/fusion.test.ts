@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { fuseSignals, verdictForScore, FUSION_CONSTANTS } from '../src/analysis/fusion';
+import { analyzeRules } from '../src/analysis/rules';
+import type { MLSignals } from '../src/analysis/types';
+
+function flagsFor(text: string) {
+  return analyzeRules(text);
+}
+
+describe('score fusion', () => {
+  it('uses baseline uncertainty for an empty-evidence message', () => {
+    const result = fuseSignals([]);
+    expect(result.score).toBe(FUSION_CONSTANTS.baseline);
+    expect(result.verdict).toBe('likely-safe');
+    expect(result.confidence).toBe('low');
+  });
+
+  it('adds red-rule weights to the baseline', () => {
+    const flags = flagsFor('Please share the OTP.');
+    const result = fuseSignals(flags);
+    expect(result.score).toBe(FUSION_CONSTANTS.baseline + 10);
+    expect(result.contributions.some((item) => item.label === 'OTP or verification code requested' && item.points === 10)).toBe(true);
+  });
+
+  it('subtracts green evidence from the score', () => {
+    const flags = flagsFor('No payment is required.');
+    const result = fuseSignals(flags);
+    expect(result.score).toBeLessThan(FUSION_CONSTANTS.baseline);
+  });
+
+  it('caps total green credit so copied reassurance cannot erase risk', () => {
+    const flags = flagsFor('No payment is required. The interview process includes two rounds. The offer letter on letterhead has a registered office. Application ID ABC-123 is in the careers portal. Contact hr@company.example and interview with Priya Sharma.');
+    const result = fuseSignals(flags);
+    const greenPoints = result.contributions.filter((item) => item.source === 'green').reduce((sum, item) => sum + item.points, 0);
+    expect(greenPoints).toBeGreaterThanOrEqual(-FUSION_CONSTANTS.greenCreditCap);
+    expect(result.contributions.some((item) => item.label === 'Positive-signal cap')).toBe(true);
+  });
+
+  it('classifies score boundaries deterministically', () => {
+    expect(verdictForScore(0)).toBe('likely-safe');
+    expect(verdictForScore(FUSION_CONSTANTS.safeThreshold - 1)).toBe('likely-safe');
+    expect(verdictForScore(FUSION_CONSTANTS.safeThreshold)).toBe('be-careful');
+    expect(verdictForScore(FUSION_CONSTANTS.scamThreshold - 1)).toBe('be-careful');
+    expect(verdictForScore(FUSION_CONSTANTS.scamThreshold)).toBe('likely-scam');
+    expect(verdictForScore(100)).toBe('likely-scam');
+  });
+
+  it('clamps very large scores to 100', () => {
+    const result = fuseSignals(flagsFor('Pay registration fee. refundable deposit. OTP. Telegram. no interview. bank details. within 24 hours.'));
+    expect(result.score).toBeLessThanOrEqual(100);
+  });
+
+  it('never returns negative scores', () => {
+    const result = fuseSignals(flagsFor('No payment is required. Interview process. careers portal. Contact hr@company.example.'));
+    expect(result.score).toBeGreaterThanOrEqual(0);
+  });
+
+  it('counts each rule only once even if it matches repeatedly', () => {
+    const once = fuseSignals(flagsFor('Share OTP.'));
+    const twice = fuseSignals(flagsFor('Share OTP. OTP again. OTP once more.'));
+    expect(twice.score).toBe(once.score);
+    expect(twice.redEvidenceCount).toBe(once.redEvidenceCount);
+  });
+
+  it('incorporates zero-shot ML signals and labels them as AI contributions', () => {
+    const flags = flagsFor('Please share the OTP.');
+    const ml: MLSignals = {
+      zeroShot: [
+        { label: 'asks the candidate to pay money', score: 0.2 },
+        { label: 'requests personal identity documents', score: 0.6 },
+        { label: 'pressures with urgency', score: 0.1 },
+        { label: 'moves conversation to messaging app', score: 0.05 },
+        { label: 'genuine job offer with interview process', score: 0.05 },
+      ],
+      patternMatches: [],
+      models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },
+    };
+    const result = fuseSignals(flags, ml);
+    expect(result.mode).toBe('rules+ml');
+    expect(result.contributions.some((item) => item.source === 'ml-zero-shot')).toBe(true);
+    expect(result.score).not.toBe(fuseSignals(flags).score);
+  });
+
+  it('incorporates scam-pattern embedding similarity above threshold', () => {
+    const ml: MLSignals = {
+      zeroShot: [],
+      patternMatches: [{ id: 'otp-theft', description: 'OTP theft description', similarity: 0.8 }],
+      models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },
+    };
+    const result = fuseSignals([], ml);
+    expect(result.contributions.find((item) => item.source === 'ml-pattern')?.points).toBeGreaterThan(10);
+  });
+
+  it('gives zero pattern points below the similarity threshold', () => {
+    const ml: MLSignals = {
+      zeroShot: [],
+      patternMatches: [{ id: 'weak', description: 'Weak similarity', similarity: 0.2 }],
+      models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },
+    };
+    const result = fuseSignals([], ml);
+    expect(result.contributions.find((item) => item.source === 'ml-pattern')?.points).toBe(0);
+  });
+
+  it('keeps rules-only mode when ML is absent', () => {
+    expect(fuseSignals([]).mode).toBe('rules-only');
+  });
+});
