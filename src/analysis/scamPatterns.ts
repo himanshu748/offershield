@@ -93,3 +93,28 @@ export const SCAM_PATTERNS: ScamPattern[] = [
     description: 'The message gives vague descriptions such as simple copy-paste work or easy data entry while focusing on income rather than responsibilities, manager, team, or location.',
   },
 ];
+
+export const PATTERN_EMBEDDING_TEXT: Record<string, string> = {
+  'registration-fee': 'job offer asks candidate to pay a registration application enrolment or processing fee before joining',
+  'refundable-deposit': 'job demands a refundable security deposit or caution amount before employment training or equipment',
+  'training-kit-fee': 'candidate must pay for joining kit training material verification onboarding or identity card',
+  'upi-payment': 'sender asks for money through UPI QR code wallet transfer or personal payment handle',
+  'task-scam': 'paid task scam asks worker to like videos subscribe review products boost orders or complete merchant tasks',
+  'prepaid-unlock': 'worker must deposit recharge invest or prepay money to unlock tasks withdraw earnings or receive commission',
+  'crypto-investment': 'job or earning scheme asks for cryptocurrency USDT trading wallet or investment deposit',
+  'high-pay-low-work': 'entry level internship promises unusually high pay for little work no experience or a few minutes daily',
+  'no-interview': 'candidate is selected directly or offered joining without interview assessment or hiring process',
+  'urgent-deadline': 'message pressures recipient to act immediately within hours or before a very short deadline',
+  'identity-harvesting': 'sender asks for Aadhaar PAN passport or government identity documents unusually early',
+  'bank-detail-harvesting': 'sender asks for bank account details card number IFSC CVV or financial information before verification',
+  'otp-theft': 'sender asks recipient to share OTP one time password or verification code',
+  'move-to-telegram': 'recruiter moves conversation to Telegram or insists on private messaging app',
+  'whatsapp-only': 'employer communicates only through WhatsApp or personal chat instead of official channel',
+  'free-email-recruiter': 'recruiter claiming to represent company uses free webmail instead of company domain',
+  'shortened-link': 'message uses shortened obscured link for joining verification payment or documents',
+  'daily-payout': 'offer emphasizes daily payout instant income or guaranteed earnings instead of normal payroll',
+  'unsolicited-selection': 'recipient congratulated for selection or shortlisting without applying or interviewing',
+  'secrecy-pressure': 'sender tells candidate to keep opportunity secret or avoid consulting family college staff or mentors',
+  'equipment-courier-fee': 'candidate must pay courier laptop delivery equipment customs or ID card printing charges',
+  'vague-role': 'vague simple copy paste data entry work emphasizes easy income but no real responsibilities',
+};

@@ -5,6 +5,41 @@ export function truncateForModel(text: string, maxCharacters = 2400): string {
   return `${first}\n…\n${last}`;
 }
 
+
+export function splitIntoSemanticChunks(text: string, maxChunks = 12, targetLength = 350): string[] {
+  const pieces = text
+    .split(/(?<=[.!?\n])\s+|\n+/u)
+    .map((piece) => piece.replace(/\s+/g, ' ').trim())
+    .filter((piece) => piece.length >= 12);
+
+  if (pieces.length === 0) {
+    const compact = text.replace(/\s+/g, ' ').trim();
+    return compact ? [compact.slice(0, targetLength)] : [];
+  }
+
+  const chunks: string[] = [];
+  let current = '';
+  for (const piece of pieces) {
+    if (!current) {
+      current = piece;
+    } else if ((current + ' ' + piece).length <= targetLength) {
+      current += ' ' + piece;
+    } else {
+      chunks.push(current);
+      current = piece;
+    }
+  }
+  if (current) chunks.push(current);
+
+  if (chunks.length <= maxChunks) return chunks;
+  const selected: string[] = [];
+  for (let index = 0; index < maxChunks; index += 1) {
+    const sourceIndex = Math.round((index * (chunks.length - 1)) / (maxChunks - 1));
+    selected.push(chunks[sourceIndex]);
+  }
+  return [...new Set(selected)];
+}
+
 export function rowsFromTensor(tensor: { dims: number[]; data: ArrayLike<number> }): number[][] {
   if (tensor.dims.length === 1) {
     return [Array.from({ length: tensor.dims[0] }, (_, index) => Number(tensor.data[index] ?? 0))];

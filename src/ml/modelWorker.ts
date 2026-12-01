@@ -1,6 +1,6 @@
 import { pipeline, env } from '@xenova/transformers';
-import { SCAM_PATTERNS } from '../analysis/scamPatterns';
-import { cosineSimilarity, rowsFromTensor, truncateForModel } from './similarity';
+import { PATTERN_EMBEDDING_TEXT, SCAM_PATTERNS } from '../analysis/scamPatterns';
+import { cosineSimilarity, rowsFromTensor, splitIntoSemanticChunks, truncateForModel } from './similarity';
 import type { MLSignals, PatternSimilarity, ZeroShotScore } from '../analysis/types';
 
 export const ZERO_SHOT_MODEL = 'Xenova/mobilebert-uncased-mnli';
@@ -112,7 +112,7 @@ async function loadEmbedder(id: number): Promise<Embedder> {
 
 async function getPatternEmbeddings(embedder: Embedder): Promise<number[][]> {
   patternEmbeddingsPromise ??= (async () => {
-    const tensor = await embedder(SCAM_PATTERNS.map((pattern) => pattern.description), { pooling: 'mean', normalize: true });
+    const tensor = await embedder(SCAM_PATTERNS.map((pattern) => PATTERN_EMBEDDING_TEXT[pattern.id] ?? pattern.description), { pooling: 'mean', normalize: true });
     return rowsFromTensor(tensor);
   })();
   return patternEmbeddingsPromise;
@@ -124,7 +124,7 @@ async function analyze(id: number, text: string): Promise<void> {
   const modelText = truncateForModel(text);
   const classification = await classifier(modelText, [...CANDIDATE_LABELS], {
     hypothesis_template: 'This job message {}.',
-    multi_label: true,
+    multi_label: false,
   });
   const zeroShot: ZeroShotScore[] = classification.labels.map((label, index) => ({
     label,
@@ -134,13 +134,18 @@ async function analyze(id: number, text: string): Promise<void> {
 
   explicitProgress(id, 'embeddings', null, 'embeddings: preparing sentence model');
   const embedder = await loadEmbedder(id);
-  const [inputVector] = rowsFromTensor(await embedder(modelText, { pooling: 'mean', normalize: true }));
+  const chunks = splitIntoSemanticChunks(modelText);
+  const inputVectors = rowsFromTensor(await embedder(chunks, { pooling: 'mean', normalize: true }));
   const patternVectors = await getPatternEmbeddings(embedder);
-  const patternMatches: PatternSimilarity[] = SCAM_PATTERNS.map((pattern, index) => ({
-    id: pattern.id,
-    description: pattern.description,
-    similarity: cosineSimilarity(inputVector, patternVectors[index] ?? []),
-  })).sort((a, b) => b.similarity - a.similarity).slice(0, 5);
+  const patternMatches: PatternSimilarity[] = SCAM_PATTERNS.map((pattern, patternIndex) => {
+    const patternVector = patternVectors[patternIndex] ?? [];
+    const similarity = inputVectors.reduce((best, inputVector) => Math.max(best, cosineSimilarity(inputVector, patternVector)), 0);
+    return {
+      id: pattern.id,
+      description: pattern.description,
+      similarity,
+    };
+  }).sort((a, b) => b.similarity - a.similarity).slice(0, 5);
   explicitProgress(id, 'embeddings', 100, 'embeddings: similarity complete');
 
   scope.postMessage({

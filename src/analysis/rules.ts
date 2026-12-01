@@ -482,7 +482,7 @@ const RED_RULES: RuleDefinition[] = [
     explanation: 'Phrases such as “kindly revert” are not proof of a scam, but they often appear in templated fraudulent recruitment messages when combined with stronger signals.',
     simpleExplanation: 'The wording sounds like a mass-sent template.',
     advice: 'Treat this as weak evidence only. Look for stronger signs such as payment requests or missing process.',
-    patterns: [/\bkindly\s+(?:revert|confirm|share|pay|reply)\b/giu, /\bdear\s+candidate\b/giu],
+    patterns: [/\bkindly\s+(?:revert|confirm|share|pay|reply)\b/giu],
   },
 ];
 

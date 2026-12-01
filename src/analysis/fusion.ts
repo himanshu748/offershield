@@ -26,8 +26,8 @@ export function verdictForScore(score: number): Verdict {
 }
 
 function patternPoints(similarity: number): number {
-  if (similarity < 0.35) return 0;
-  return 5 + ((similarity - 0.35) / 0.65) * 10;
+  if (similarity < 0.4) return 0;
+  return 5 + ((similarity - 0.4) / 0.6) * 10;
 }
 
 function confidenceFor(score: number, redCount: number, greenCount: number, hasMl: boolean): { confidence: Confidence; explanation: string } {
@@ -65,6 +65,40 @@ function confidenceFor(score: number, redCount: number, greenCount: number, hasM
 
 function roundPoints(points: number): number {
   return Math.round(points * 10) / 10;
+}
+
+const PATTERN_RULE_ALIGNMENT: Record<string, string[]> = {
+  'registration-fee': ['registration-fee'],
+  'refundable-deposit': ['refundable-deposit'],
+  'training-kit-fee': ['training-kit-fee'],
+  'upi-payment': ['upi-payment', 'upfront-payment'],
+  'task-scam': ['task-scam'],
+  'prepaid-unlock': ['prepaid-unlock'],
+  'crypto-investment': ['crypto-investment'],
+  'high-pay-low-work': ['salary-too-good', 'easy-money-language'],
+  'no-interview': ['no-interview-direct-selection'],
+  'urgent-deadline': ['urgency-pressure'],
+  'identity-harvesting': ['government-id-request'],
+  'bank-detail-harvesting': ['bank-details-request'],
+  'otp-theft': ['otp-request'],
+  'move-to-telegram': ['move-to-telegram'],
+  'whatsapp-only': ['whatsapp-only-channel'],
+  'free-email-recruiter': ['free-email-recruiter'],
+  'shortened-link': ['shortened-link'],
+  'daily-payout': ['daily-payout'],
+  'unsolicited-selection': ['unsolicited-selection'],
+  'secrecy-pressure': ['secrecy-pressure'],
+  'equipment-courier-fee': ['equipment-courier-fee'],
+  'vague-role': ['vague-low-skill-job'],
+};
+
+function patternCorroborationFactor(patternId: string, flags: Flag[]): { factor: number; directlyCorroborated: boolean } {
+  const redRuleIds = new Set(flags.filter((flag) => flag.kind === 'red').map((flag) => flag.ruleId));
+  const aligned = PATTERN_RULE_ALIGNMENT[patternId] ?? [patternId];
+  const directlyCorroborated = aligned.some((ruleId) => redRuleIds.has(ruleId));
+  if (directlyCorroborated) return { factor: 1, directlyCorroborated: true };
+  if (redRuleIds.size > 0) return { factor: 0.35, directlyCorroborated: false };
+  return { factor: 0, directlyCorroborated: false };
 }
 
 export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessment {
@@ -148,15 +182,21 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
 
     const bestPattern = [...ml.patternMatches].sort((a, b) => b.similarity - a.similarity)[0];
     if (bestPattern) {
-      const points = roundPoints(patternPoints(bestPattern.similarity));
+      const rawPoints = patternPoints(bestPattern.similarity);
+      const corroboration = patternCorroborationFactor(bestPattern.id, flags);
+      const points = roundPoints(rawPoints * corroboration.factor);
       mlPoints += points;
+      const similarityText = `The closest built-in scam-pattern description is “${bestPattern.description}” with ${(bestPattern.similarity * 100).toFixed(0)}% embedding similarity.`;
+      const corroborationText = corroboration.directlyCorroborated
+        ? 'A matching transparent rule also fired, so the embedding signal is counted as corroborating evidence.'
+        : corroboration.factor > 0
+          ? 'No directly aligned rule fired, but other red flags are present, so only a reduced share of this noisy similarity signal is counted.'
+          : 'Because sentence embeddings can confuse negated or merely related wording, similarity is explanatory only and adds no points unless corroborated by a red-flag rule.';
       contributions.push({
         source: 'ml-pattern',
         label: 'AI: similarity to known scam patterns',
         points,
-        details: points > 0
-          ? `The closest built-in scam-pattern description is “${bestPattern.description}” with ${(bestPattern.similarity * 100).toFixed(0)}% embedding similarity.`
-          : `No built-in scam-pattern description passed the similarity threshold; closest similarity was ${(bestPattern.similarity * 100).toFixed(0)}%.`,
+        details: points > 0 ? `${similarityText} ${corroborationText}` : `No countable scam-pattern similarity was found; closest similarity was ${(bestPattern.similarity * 100).toFixed(0)}%. ${corroborationText}`,
       });
     }
   }

@@ -87,7 +87,7 @@ describe('score fusion', () => {
       patternMatches: [{ id: 'otp-theft', description: 'OTP theft description', similarity: 0.8 }],
       models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },
     };
-    const result = fuseSignals([], ml);
+    const result = fuseSignals(flagsFor('Please share the OTP.'), ml);
     expect(result.contributions.find((item) => item.source === 'ml-pattern')?.points).toBeGreaterThan(10);
   });
 
@@ -95,6 +95,16 @@ describe('score fusion', () => {
     const ml: MLSignals = {
       zeroShot: [],
       patternMatches: [{ id: 'weak', description: 'Weak similarity', similarity: 0.2 }],
+      models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },
+    };
+    const result = fuseSignals([], ml);
+    expect(result.contributions.find((item) => item.source === 'ml-pattern')?.points).toBe(0);
+  });
+
+  it('does not add embedding points without corroborating red flags', () => {
+    const ml: MLSignals = {
+      zeroShot: [],
+      patternMatches: [{ id: 'otp-theft', description: 'OTP theft description', similarity: 0.9 }],
       models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },
     };
     const result = fuseSignals([], ml);

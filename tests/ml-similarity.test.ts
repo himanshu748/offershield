@@ -42,3 +42,29 @@ describe('ML vector utilities', () => {
     expect(cosineSimilarity([0, 0], [1, 0])).toBe(0);
   });
 });
+
+describe('semantic chunking', () => {
+  it('splits long messages into bounded sentence chunks', async () => {
+    const { splitIntoSemanticChunks } = await import('../src/ml/similarity');
+    const text = Array.from({ length: 20 }, (_, index) => `Sentence number ${index} has enough text to be meaningful.`).join(' ');
+    const chunks = splitIntoSemanticChunks(text, 8, 160);
+    expect(chunks.length).toBeLessThanOrEqual(8);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => chunk.length > 10)).toBe(true);
+  });
+
+  it('keeps short messages as one chunk', async () => {
+    const { splitIntoSemanticChunks } = await import('../src/ml/similarity');
+    expect(splitIntoSemanticChunks('This is a short job offer message.')).toEqual(['This is a short job offer message.']);
+  });
+});
+
+describe('scam-pattern embedding corpus', () => {
+  it('has concise embedding text for every scam pattern', async () => {
+    const { SCAM_PATTERNS, PATTERN_EMBEDDING_TEXT } = await import('../src/analysis/scamPatterns');
+    expect(SCAM_PATTERNS.length).toBeGreaterThanOrEqual(20);
+    for (const pattern of SCAM_PATTERNS) {
+      expect(PATTERN_EMBEDDING_TEXT[pattern.id], pattern.id).toBeTruthy();
+    }
+  });
+});
