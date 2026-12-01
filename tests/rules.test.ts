@@ -76,6 +76,21 @@ describe('red-flag rules', () => {
   it('does not treat free-of-charge participation as an upfront payment', () => {
     expect(ids('Participation is free of charge and no payment is required.')).not.toContain('upfront-payment');
   });
+
+  it('does not treat a warning never to share OTPs as an OTP request', () => {
+    expect(ids('For your safety, never share the OTP with anyone.')).not.toContain('otp-request');
+  });
+
+  it('does not treat a statement that identity documents are not needed as harvesting', () => {
+    expect(ids('You do not need to share your Aadhaar for this interview round.')).not.toContain('government-id-request');
+  });
+
+  it('treats one critical payment signal as at least caution-worthy in fusion', async () => {
+    const { fuseSignals } = await import('../src/analysis/fusion');
+    const result = fuseSignals(analyzeRules('Please pay the registration fee.'));
+    expect(result.score).toBeGreaterThanOrEqual(30);
+    expect(result.verdict).toBe('be-careful');
+  });
 });
 
 describe('green-flag rules', () => {

@@ -18,8 +18,8 @@ describe('score fusion', () => {
   it('adds red-rule weights to the baseline', () => {
     const flags = flagsFor('Please share the OTP.');
     const result = fuseSignals(flags);
-    expect(result.score).toBe(FUSION_CONSTANTS.baseline + 10);
-    expect(result.contributions.some((item) => item.label === 'OTP or verification code requested' && item.points === 10)).toBe(true);
+    expect(result.score).toBe(FUSION_CONSTANTS.baseline + 25);
+    expect(result.contributions.some((item) => item.label === 'OTP or verification code requested' && item.points === 25)).toBe(true);
   });
 
   it('subtracts green evidence from the score', () => {
@@ -109,6 +109,22 @@ describe('score fusion', () => {
     };
     const result = fuseSignals([], ml);
     expect(result.contributions.find((item) => item.source === 'ml-pattern')?.points).toBe(0);
+  });
+
+  it('keeps a small residual-risk floor because text cannot prove safety', () => {
+    const flags = flagsFor('No payment is required. Interview process. careers portal. Contact hr@company.example.');
+    const result = fuseSignals(flags);
+    expect(result.score).toBeGreaterThanOrEqual(FUSION_CONSTANTS.residualRiskFloor);
+  });
+
+  it('caps overlapping payment-demand rules as one category of evidence', () => {
+    const flags = flagsFor('Kindly pay a refundable registration fee of ₹999.');
+    const result = fuseSignals(flags);
+    const paymentPoints = result.contributions
+      .filter((item) => item.source === 'rule' && /fee|deposit|payment|charge/i.test(item.label))
+      .reduce((sum, item) => sum + item.points, 0);
+    expect(paymentPoints).toBeLessThanOrEqual(FUSION_CONSTANTS.paymentDemandCategoryCap + 0.2);
+    expect(result.contributions.some((item) => item.details.includes('proportionally capped'))).toBe(true);
   });
 
   it('keeps rules-only mode when ML is absent', () => {

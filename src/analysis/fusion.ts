@@ -1,8 +1,10 @@
 import type { Assessment, Confidence, Flag, MLSignals, ScoreContribution, Verdict } from './types';
 
 const BASELINE_POINTS = 12;
+const RESIDUAL_RISK_FLOOR = 3;
 const GREEN_CREDIT_CAP = 18;
 const ZERO_SHOT_POSITIVE_CAP = 18;
+const PAYMENT_DEMAND_CATEGORY_CAP = 40;
 const ZERO_SHOT_GENUINE_CREDIT_CAP = 8;
 const SAFE_THRESHOLD = 30;
 const SCAM_THRESHOLD = 65;
@@ -16,7 +18,7 @@ const ZERO_SHOT_WEIGHTS: Record<string, number> = {
 };
 
 function clampScore(score: number): number {
-  return Math.max(0, Math.min(100, Math.round(score)));
+  return Math.max(RESIDUAL_RISK_FLOOR, Math.min(100, Math.round(score)));
 }
 
 export function verdictForScore(score: number): Verdict {
@@ -107,7 +109,7 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
       source: 'baseline',
       label: 'Baseline uncertainty',
       points: BASELINE_POINTS,
-      details: 'Text alone can never prove an offer is genuine, so every assessment starts with a small baseline risk.',
+      details: 'Text alone can never prove an offer is genuine, so every assessment starts with a small baseline risk and keeps a small residual-risk floor.',
     },
   ];
 
@@ -116,15 +118,24 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
   let redEvidenceCount = 0;
   let greenEvidenceCount = 0;
 
+  const paymentDemandWeight = flags
+    .filter((flag) => flag.kind === 'red' && flag.category === 'Payment demand')
+    .reduce((sum, flag) => sum + flag.weight, 0);
+  const paymentDemandScale = paymentDemandWeight > PAYMENT_DEMAND_CATEGORY_CAP
+    ? PAYMENT_DEMAND_CATEGORY_CAP / paymentDemandWeight
+    : 1;
+
   for (const flag of flags) {
     if (flag.kind === 'red') {
       redEvidenceCount += 1;
-      rulePoints += flag.weight;
+      const scaled = flag.category === 'Payment demand' && paymentDemandScale < 1;
+      const points = roundPoints(flag.weight * (scaled ? paymentDemandScale : 1));
+      rulePoints += points;
       contributions.push({
         source: 'rule',
         label: flag.title,
-        points: flag.weight,
-        details: `${flag.explanation} Matched ${flag.matches.length} time${flag.matches.length === 1 ? '' : 's'}.`,
+        points,
+        details: `${flag.explanation} Matched ${flag.matches.length} time${flag.matches.length === 1 ? '' : 's'}.${scaled ? ` Payment-demand evidence is proportionally capped at ${PAYMENT_DEMAND_CATEGORY_CAP} points so several overlapping ways of asking for the same money are not treated as independent crimes.` : ''}`,
       });
     } else {
       greenEvidenceCount += 1;
@@ -203,6 +214,14 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
 
   const rawScore = BASELINE_POINTS + rulePoints - greenCredit + mlPoints;
   const score = clampScore(rawScore);
+  if (Math.round(rawScore) !== score) {
+    contributions.push({
+      source: 'baseline',
+      label: 'Score range adjustment',
+      points: 0,
+      details: `The unclamped evidence total was ${roundPoints(rawScore)}, but the displayed risk score is constrained to the 0–100 scale with a small residual-risk floor. This adjustment does not add or remove evidence.`,
+    });
+  }
   const verdict = verdictForScore(score);
   const confidence = confidenceFor(score, redEvidenceCount, greenEvidenceCount, Boolean(ml));
 
@@ -220,8 +239,10 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
 
 export const FUSION_CONSTANTS = {
   baseline: BASELINE_POINTS,
+  residualRiskFloor: RESIDUAL_RISK_FLOOR,
   greenCreditCap: GREEN_CREDIT_CAP,
   zeroShotPositiveCap: ZERO_SHOT_POSITIVE_CAP,
+  paymentDemandCategoryCap: PAYMENT_DEMAND_CATEGORY_CAP,
   zeroShotGenuineCreditCap: ZERO_SHOT_GENUINE_CREDIT_CAP,
   safeThreshold: SAFE_THRESHOLD,
   scamThreshold: SCAM_THRESHOLD,

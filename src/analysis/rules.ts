@@ -115,7 +115,7 @@ const RED_RULES: RuleDefinition[] = [
     severity: 'critical',
     category: 'Payment demand',
     title: 'Registration or application fee requested',
-    weight: 10,
+    weight: 25,
     explanation: 'The message asks for a registration, enrolment, application, joining, or processing fee. Payment-before-employment is one of the strongest job-scam signals.',
     simpleExplanation: 'It asks you to pay money just to register or apply.',
     advice: PAYMENT_ADVICE,
@@ -131,7 +131,7 @@ const RED_RULES: RuleDefinition[] = [
     severity: 'critical',
     category: 'Payment demand',
     title: 'Refundable or security deposit requested',
-    weight: 10,
+    weight: 25,
     explanation: '“Refundable deposit” language is commonly used to make an upfront payment sound safe. Once paid, the money is often impossible to recover.',
     simpleExplanation: 'It says you must deposit money and promises you will get it back.',
     advice: PAYMENT_ADVICE,
@@ -139,6 +139,7 @@ const RED_RULES: RuleDefinition[] = [
     patterns: [
       /\b(?:refundable|security|training|joining|caution)\s+(?:deposit|amount)\b/giu,
       /\bdeposit\b[^.!?\n]{0,40}\brefundable\b/giu,
+      /\brefundable\b[^.!?\n]{0,35}\b(?:fee|fees|amount|payment)\b/giu,
     ],
   },
   {
@@ -163,7 +164,7 @@ const RED_RULES: RuleDefinition[] = [
     severity: 'critical',
     category: 'Payment demand',
     title: 'Upfront payment instruction',
-    weight: 10,
+    weight: 25,
     explanation: 'The text directly tells the candidate to pay, transfer, or send money before employment is verified. Any upfront payment instruction should be treated as high risk.',
     simpleExplanation: 'It directly tells you to send money first.',
     advice: PAYMENT_ADVICE,
@@ -263,7 +264,11 @@ const RED_RULES: RuleDefinition[] = [
     explanation: 'Aadhaar, PAN, or passport details can be misused for identity theft. Asking for them early in an unverified recruitment conversation is risky.',
     simpleExplanation: 'It asks for Aadhaar, PAN, passport, or similar ID too early.',
     advice: IDENTITY_ADVICE,
-    patterns: [/\b(?:aadhaar|aadhar|pan\s+card|\bpan\b|passport\s+copy|passport\s+details)\b/giu],
+    ignoreNegated: true,
+    patterns: [
+      /\b(?:share|send|provide|upload|submit)\s+(?:your\s+)?(?:aadhaar|aadhar|pan\s+card|\bpan\b|passport\s+copy|passport\s+details)\b/giu,
+      /\b(?:aadhaar|aadhar|pan\s+card|\bpan\b|passport\s+copy|passport\s+details)\b[^.!?\n]{0,35}\b(?:required|needed|verification)\b/giu,
+    ],
   },
   {
     id: 'bank-details-request',
@@ -275,7 +280,11 @@ const RED_RULES: RuleDefinition[] = [
     explanation: 'Requests for bank account details, card numbers, CVV, or IFSC before verification can expose the candidate to financial fraud.',
     simpleExplanation: 'It asks for bank or card information before you can trust the sender.',
     advice: IDENTITY_ADVICE,
-    patterns: [/\b(?:bank\s+details?|account\s+(?:number|details?)|ifsc|cvv|debit\s+card|credit\s+card)\b/giu],
+    ignoreNegated: true,
+    patterns: [
+      /\b(?:share|send|provide|upload|submit)\s+(?:your\s+)?(?:bank\s+details?|account\s+(?:number|details?)|ifsc|cvv|debit\s+card|credit\s+card)\b/giu,
+      /\b(?:bank\s+details?|account\s+(?:number|details?)|ifsc|cvv)\b[^.!?\n]{0,35}\b(?:required|needed|verification|salary\s+setup)\b/giu,
+    ],
   },
   {
     id: 'otp-request',
@@ -283,11 +292,15 @@ const RED_RULES: RuleDefinition[] = [
     severity: 'critical',
     category: 'Sensitive data',
     title: 'OTP or verification code requested',
-    weight: 10,
+    weight: 25,
     explanation: 'An OTP or verification code is a secret credential. No genuine employer needs a candidate to share one with a recruiter.',
     simpleExplanation: 'It asks you to share an OTP or secret verification code.',
     advice: 'Never share an OTP or verification code with anyone, including someone claiming to be HR.',
-    patterns: [/\b(?:otp|one[-\s]?time\s+password|verification\s+code)\b/giu],
+    ignoreNegated: true,
+    patterns: [
+      /\b(?:share|send|provide|tell|enter)\s+(?:the\s+|your\s+|me\s+)?(?:otp|one[-\s]?time\s+password|verification\s+code)\b/giu,
+      /\b(?:otp|one[-\s]?time\s+password|verification\s+code)\b[^.!?\n]{0,35}\b(?:share|send|provide)\b/giu,
+    ],
   },
   {
     id: 'move-to-telegram',

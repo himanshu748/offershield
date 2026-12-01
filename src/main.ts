@@ -34,16 +34,32 @@ const appElement = document.querySelector<HTMLDivElement>('#app');
 if (!appElement) throw new Error('Missing #app root element');
 const app = appElement;
 
+function storageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Preferences are optional; private or hardened browsing modes may block storage.
+  }
+}
+
 function initialTheme(): Theme {
-  const stored = localStorage.getItem(THEME_KEY);
+  const stored = storageGet(THEME_KEY);
   if (stored === 'light' || stored === 'dark') return stored;
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 const state: AppState = {
-  language: localStorage.getItem(LANGUAGE_KEY) === 'hi' ? 'hi' : 'en',
+  language: storageGet(LANGUAGE_KEY) === 'hi' ? 'hi' : 'en',
   theme: initialTheme(),
-  simple: localStorage.getItem(SIMPLE_KEY) === 'true',
+  simple: storageGet(SIMPLE_KEY) === 'true',
   input: '',
   analysis: null,
   aiStatus: 'idle',
@@ -105,7 +121,7 @@ function aiStatusHtml(): string {
     return `
       <div class="notice notice-info" role="status">
         <strong>${escapeHtml(tr('aiPending'))}</strong>
-        <div class="progress-shell" aria-hidden="true"><div class="progress-bar" data-ai-progress-bar></div></div>
+        <div class="progress-shell" role="progressbar" aria-label="${escapeHtml(tr('modelProgress'))}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" data-ai-progress-bar></div></div>
         <span class="small" data-ai-progress>${escapeHtml(tr('modelProgress'))}: starting…</span>
       </div>`;
   }
@@ -611,6 +627,9 @@ function bindEvents(): void {
     dropZone.classList.add('dragging');
   });
   dropZone?.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+  dropZone?.addEventListener('click', () => {
+    document.querySelector<HTMLInputElement>('#text-file-input')?.click();
+  });
   dropZone?.addEventListener('drop', (event) => {
     event.preventDefault();
     dropZone.classList.remove('dragging');
@@ -625,19 +644,19 @@ function bindEvents(): void {
 
   document.querySelector<HTMLSelectElement>('#language-select')?.addEventListener('change', (event) => {
     state.language = (event.target as HTMLSelectElement).value === 'hi' ? 'hi' : 'en';
-    localStorage.setItem(LANGUAGE_KEY, state.language);
+    storageSet(LANGUAGE_KEY, state.language);
     render();
   });
 
   document.querySelector('#theme-toggle')?.addEventListener('click', () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
-    localStorage.setItem(THEME_KEY, state.theme);
+    storageSet(THEME_KEY, state.theme);
     render();
   });
 
   document.querySelector<HTMLInputElement>('#simple-toggle')?.addEventListener('change', (event) => {
     state.simple = (event.target as HTMLInputElement).checked;
-    localStorage.setItem(SIMPLE_KEY, String(state.simple));
+    storageSet(SIMPLE_KEY, String(state.simple));
     render();
   });
 

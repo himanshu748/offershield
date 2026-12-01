@@ -99,7 +99,12 @@ async function loadZeroShot(id: number): Promise<ZeroShotClassifier> {
     quantized: true,
     progress_callback: (event: ProgressEvent) => postProgress(id, 'zero-shot', event),
   }) as Promise<ZeroShotClassifier>;
-  return zeroShotPromise;
+  try {
+    return await zeroShotPromise;
+  } catch (error) {
+    zeroShotPromise = null;
+    throw error;
+  }
 }
 
 async function loadEmbedder(id: number): Promise<Embedder> {
@@ -107,7 +112,12 @@ async function loadEmbedder(id: number): Promise<Embedder> {
     quantized: true,
     progress_callback: (event: ProgressEvent) => postProgress(id, 'embeddings', event),
   }) as Promise<Embedder>;
-  return embedderPromise;
+  try {
+    return await embedderPromise;
+  } catch (error) {
+    embedderPromise = null;
+    throw error;
+  }
 }
 
 async function getPatternEmbeddings(embedder: Embedder): Promise<number[][]> {
@@ -115,7 +125,12 @@ async function getPatternEmbeddings(embedder: Embedder): Promise<number[][]> {
     const tensor = await embedder(SCAM_PATTERNS.map((pattern) => PATTERN_EMBEDDING_TEXT[pattern.id] ?? pattern.description), { pooling: 'mean', normalize: true });
     return rowsFromTensor(tensor);
   })();
-  return patternEmbeddingsPromise;
+  try {
+    return await patternEmbeddingsPromise;
+  } catch (error) {
+    patternEmbeddingsPromise = null;
+    throw error;
+  }
 }
 
 async function analyze(id: number, text: string): Promise<void> {
