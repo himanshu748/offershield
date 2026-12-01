@@ -86,7 +86,7 @@ TypeScript, Vite, transformers.js, Xenova/mobilebert-uncased-mnli, Xenova/all-Mi
 
 - Live demo: TODO: add deployed static-site URL
 - Demo video: TODO: add video URL
-- Source code: TODO: add public repository URL
+- Source code: https://github.com/himanshu748/offershield (currently PRIVATE — make public before submitting)
 
 ## Problem and Solution
 
@@ -144,6 +144,6 @@ Capture these before submission:
 
 ## Source Code
 
-TODO: add public source-code repository URL before submission.
+https://github.com/himanshu748/offershield (currently PRIVATE — make public before submitting)
 
 The repository should include this `SUBMISSION.md`, `README.md`, `VIDEO_SCRIPT.md`, license, tests, and CI workflow.
