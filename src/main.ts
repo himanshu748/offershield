@@ -7,6 +7,8 @@ import { extractTextFromEml } from './input/eml';
 import { recognizeImageText } from './input/ocr';
 import { analyzeWithOnDeviceML, type MLProgress } from './ml/workerClient';
 import { clearHistory, loadHistory, removeHistoryItem, saveAnalysisToHistory, type StoredAnalysis } from './storage/history';
+import { renderFooter, renderMarketingPage } from './pages';
+import { NAV_ITEMS, ROUTES, isActivePath, normalizePath, titleFor, type Path } from './router';
 import { buildHighlightSegments } from './ui/highlight';
 import { SAFE_REPLY_TEMPLATE } from './ui/safeReply';
 
@@ -33,6 +35,125 @@ const SIMPLE_KEY = 'offershield.simple';
 const appElement = document.querySelector<HTMLDivElement>('#app');
 if (!appElement) throw new Error('Missing #app root element');
 const app = appElement;
+
+function currentPath(): Path | null {
+  return normalizePath(window.location.pathname);
+}
+
+function navigate(href: string, replace = false): void {
+  const url = new URL(href, window.location.origin);
+  if (url.origin !== window.location.origin) {
+    window.location.assign(href);
+    return;
+  }
+  const method = replace ? 'replaceState' : 'pushState';
+  history[method]({}, '', `${url.pathname}${url.search}${url.hash}`);
+  render();
+}
+
+function bindInternalLinks(root: ParentNode): void {
+  root.querySelectorAll<HTMLAnchorElement>('a[data-link]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      event.preventDefault();
+      navigate(link.getAttribute('href') || '/');
+    });
+  });
+}
+
+function brandMarkup(): string {
+  return `<span class="brand-icon"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="currentColor" opacity=".2"/><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m17 23 5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <div class="brand-copy"><strong>${escapeHtml(tr('appTitle'))}</strong><span>${escapeHtml(tr('tagline'))}</span></div>`;
+}
+
+function renderChrome(path: Path | null, menuOpen = false): string {
+  const nav = NAV_ITEMS.map((item) => {
+    const current = path !== null && isActivePath(path, item.path);
+    const label = state.language === 'hi' ? item.labelHi : item.labelEn;
+    return `<a data-link href="${item.path}" class="site-nav-link${current ? ' is-active' : ''}" ${current ? 'aria-current="page"' : ''}>${escapeHtml(label)}</a>`;
+  }).join('');
+  const skipHref = path === ROUTES.analyzer ? '#message-input' : '#main-content';
+  return `
+    <a class="skip-link" href="${skipHref}">${escapeHtml(tr('skipToInput'))}</a>
+    <header class="site-header">
+      <a class="brand" data-link href="${ROUTES.home}">${brandMarkup()}</a>
+      <nav class="site-nav" aria-label="${state.language === 'hi' ? 'मुख्य नेविगेशन' : 'Primary'}">${nav}</nav>
+      <div class="header-actions">
+        <label class="language-select"><span>${escapeHtml(tr('language'))}</span>
+          <select id="language-select" aria-label="${escapeHtml(tr('language'))}">
+            <option value="en" ${state.language === 'en' ? 'selected' : ''}>English</option>
+            <option value="hi" ${state.language === 'hi' ? 'selected' : ''}>हिन्दी</option>
+          </select>
+        </label>
+        <button id="theme-toggle" class="button secondary small-button theme-toggle" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <g class="icon-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2M12 19.2v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.8 12h2M19.2 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></g>
+            <g class="icon-moon"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></g>
+          </svg>
+          <span>${escapeHtml(state.theme === 'dark' ? tr('light') : tr('dark'))}</span>
+        </button>
+        <button id="nav-toggle" class="button secondary small-button nav-toggle" type="button" aria-expanded="${menuOpen ? 'true' : 'false'}" aria-controls="mobile-nav">
+          ${escapeHtml(state.language === 'hi' ? 'मेनू' : 'Menu')}
+        </button>
+      </div>
+      <nav id="mobile-nav" class="mobile-nav${menuOpen ? ' is-open' : ''}" aria-label="${state.language === 'hi' ? 'मोबाइल नेविगेशन' : 'Mobile'}">${nav}</nav>
+    </header>`;
+}
+
+function renderAnalyzerBody(): string {
+  return `
+    <main class="app-layout" id="main-content">
+      ${renderInputSection()}
+      <div id="results-region">
+        ${renderResultsSection()}
+      </div>
+    </main>
+    <div class="below-grid">
+      <section class="card settings-card" aria-label="display settings">
+        <label class="toggle-row">
+          <input id="simple-toggle" type="checkbox" ${state.simple ? 'checked' : ''} />
+          <span>${escapeHtml(tr('explainSimple'))}</span>
+        </label>
+      </section>
+      ${renderHistory()}
+    </div>`;
+}
+
+function consumeSampleQuery(): void {
+  if (currentPath() !== ROUTES.analyzer) return;
+  const id = new URLSearchParams(window.location.search).get('sample');
+  if (!id) return;
+  const sample = SAMPLE_MESSAGES.find((item) => item.id === id);
+  history.replaceState({}, '', ROUTES.analyzer);
+  if (!sample) return;
+  state.input = sample.text;
+  state.fileMessage = '';
+  void performAnalysis();
+}
+
+function bindChrome(): void {
+  bindInternalLinks(app);
+  document.querySelector<HTMLSelectElement>('#language-select')?.addEventListener('change', (event) => {
+    state.language = (event.target as HTMLSelectElement).value === 'hi' ? 'hi' : 'en';
+    storageSet(LANGUAGE_KEY, state.language);
+    render();
+  });
+  document.querySelector('#theme-toggle')?.addEventListener('click', () => {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    storageSet(THEME_KEY, state.theme);
+    render();
+  });
+  const toggle = document.querySelector<HTMLButtonElement>('#nav-toggle');
+  const menu = document.querySelector('#mobile-nav');
+  toggle?.addEventListener('click', () => {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu?.classList.toggle('is-open', open);
+  });
+}
+
 
 function storageGet(key: string): string | null {
   try {
@@ -440,83 +561,23 @@ function renderHistory(): string {
 function render(): void {
   document.documentElement.lang = state.language;
   document.body.dataset.theme = state.theme;
+  const path = currentPath();
+  document.title = titleFor(window.location.pathname, state.language);
+
+  const pageBody = path === ROUTES.analyzer
+    ? renderAnalyzerBody()
+    : `<main id="main-content" class="marketing-main">${renderMarketingPage(path, state.language)}</main>`;
 
   app.innerHTML = `
-    <a class="skip-link" href="#message-input">${escapeHtml(tr('skipToInput'))}</a>
-    <header class="site-header">
-      <div class="brand">
-        <span class="brand-icon"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="currentColor" opacity=".2"/><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m17 23 5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <div class="brand-copy"><strong>${escapeHtml(tr('appTitle'))}</strong><span>${escapeHtml(tr('tagline'))}</span></div>
-      </div>
-      <div class="header-actions">
-        <label class="language-select"><span>${escapeHtml(tr('language'))}</span>
-          <select id="language-select" aria-label="${escapeHtml(tr('language'))}">
-            <option value="en" ${state.language === 'en' ? 'selected' : ''}>English</option>
-            <option value="hi" ${state.language === 'hi' ? 'selected' : ''}>हिन्दी</option>
-          </select>
-        </label>
-        <button id="theme-toggle" class="button secondary small-button theme-toggle" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <g class="icon-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2M12 19.2v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.8 12h2M19.2 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></g>
-            <g class="icon-moon"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></g>
-          </svg>
-          <span>${escapeHtml(state.theme === 'dark' ? tr('light') : tr('dark'))}</span>
-        </button>
-      </div>
-    </header>
-
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <div class="hero-kicker">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span>${escapeHtml(tr('localOnlyBadge'))}</span>
-        </div>
-        <h1 id="hero-title">${escapeHtml(tr('tagline'))}</h1>
-        <p class="hero-lede">${escapeHtml(tr('inputHelp'))}</p>
-        <div class="privacy-banner">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span>${escapeHtml(tr('privacyBanner'))}</span>
-        </div>
-      </div>
-      <div class="scan-preview" aria-hidden="true">
-        <div class="preview-window">
-          <div class="preview-toolbar"><span></span><span></span><span></span></div>
-          <div class="preview-body">
-            <div class="preview-lines">
-              <span class="preview-line wide"></span>
-              <span class="preview-line medium danger-line"></span>
-              <span class="preview-line wide"></span>
-              <span class="preview-line short success-line"></span>
-              <span class="preview-line medium"></span>
-            </div>
-            <div class="preview-gauge">
-              <svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="31"></circle><circle class="preview-gauge-value" cx="40" cy="40" r="31"></circle></svg>
-              <svg class="preview-shield" viewBox="0 0 48 48"><path d="M24 5 39 11v10c0 10-6 17-15 21C15 38 9 31 9 21V11l15-6Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="m18 24 4 4 8-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </div>
-          </div>
-          <div class="preview-footer"><span></span><span></span><span></span></div>
-        </div>
-      </div>
-    </section>
-
-    <main class="app-layout">
-      ${renderInputSection()}
-      <div id="results-region">
-        ${renderResultsSection()}
-      </div>
-    </main>
-
-    <div class="below-grid">
-      <section class="card settings-card" aria-label="display settings">
-        <label class="toggle-row">
-          <input id="simple-toggle" type="checkbox" ${state.simple ? 'checked' : ''} />
-          <span>${escapeHtml(tr('explainSimple'))}</span>
-        </label>
-      </section>
-      ${renderHistory()}
+    <div class="site-frame">
+      ${renderChrome(path)}
+      <div class="page-stage" data-page="${path ?? 'not-found'}">${pageBody}</div>
+      ${renderFooter(state.language)}
     </div>`;
 
-  bindEvents();
+  bindChrome();
+  if (path === ROUTES.analyzer) bindEvents();
+  consumeSampleQuery();
 }
 
 function updateCharacterCount(): void {
@@ -742,18 +803,6 @@ function bindEvents(): void {
     }
   });
 
-  document.querySelector<HTMLSelectElement>('#language-select')?.addEventListener('change', (event) => {
-    state.language = (event.target as HTMLSelectElement).value === 'hi' ? 'hi' : 'en';
-    storageSet(LANGUAGE_KEY, state.language);
-    render();
-  });
-
-  document.querySelector('#theme-toggle')?.addEventListener('click', () => {
-    state.theme = state.theme === 'dark' ? 'light' : 'dark';
-    storageSet(THEME_KEY, state.theme);
-    render();
-  });
-
   document.querySelector<HTMLInputElement>('#simple-toggle')?.addEventListener('change', (event) => {
     state.simple = (event.target as HTMLInputElement).checked;
     storageSet(SIMPLE_KEY, String(state.simple));
@@ -800,3 +849,10 @@ function bindEvents(): void {
 }
 
 render();
+
+window.addEventListener('popstate', () => {
+  render();
+});
+
+render();
+consumeSampleQuery();
