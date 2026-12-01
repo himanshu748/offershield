@@ -68,9 +68,9 @@ describe('score fusion', () => {
       zeroShot: [
         { label: 'asks the candidate to pay money', score: 0.2 },
         { label: 'requests personal identity documents', score: 0.6 },
-        { label: 'pressures with urgency', score: 0.1 },
-        { label: 'moves conversation to messaging app', score: 0.05 },
-        { label: 'genuine job offer with interview process', score: 0.05 },
+        { label: 'pressures the recipient with urgency', score: 0.1 },
+        { label: 'moves the conversation to a messaging app', score: 0.05 },
+        { label: 'is a genuine job offer with a clear interview process', score: 0.05 },
       ],
       patternMatches: [],
       models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },

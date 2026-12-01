@@ -2,15 +2,17 @@ import type { Assessment, Confidence, Flag, MLSignals, ScoreContribution, Verdic
 
 const BASELINE_POINTS = 12;
 const GREEN_CREDIT_CAP = 18;
+const ZERO_SHOT_POSITIVE_CAP = 18;
+const ZERO_SHOT_GENUINE_CREDIT_CAP = 8;
 const SAFE_THRESHOLD = 30;
 const SCAM_THRESHOLD = 65;
 
 const ZERO_SHOT_WEIGHTS: Record<string, number> = {
   'asks the candidate to pay money': 14,
   'requests personal identity documents': 11,
-  'pressures with urgency': 7,
-  'moves conversation to messaging app': 8,
-  'genuine job offer with interview process': -10,
+  'pressures the recipient with urgency': 7,
+  'moves the conversation to a messaging app': 8,
+  'is a genuine job offer with a clear interview process': -10,
 };
 
 function clampScore(score: number): number {
@@ -121,17 +123,26 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
 
   let mlPoints = 0;
   if (ml) {
+    let remainingPositiveMl = ZERO_SHOT_POSITIVE_CAP;
     for (const labelScore of ml.zeroShot) {
       const weight = ZERO_SHOT_WEIGHTS[labelScore.label];
       if (!weight) continue;
-      const points = roundPoints(labelScore.score * weight);
+      const rawPoints = roundPoints(labelScore.score * weight);
+      if (Math.abs(rawPoints) < 0.1) continue;
+      let points = rawPoints;
+      if (rawPoints > 0) {
+        points = roundPoints(Math.min(rawPoints, remainingPositiveMl));
+        remainingPositiveMl = Math.max(0, remainingPositiveMl - points);
+      } else {
+        points = Math.max(rawPoints, -ZERO_SHOT_GENUINE_CREDIT_CAP);
+      }
       if (Math.abs(points) < 0.1) continue;
       mlPoints += points;
       contributions.push({
         source: 'ml-zero-shot',
         label: `AI: ${labelScore.label}`,
         points,
-        details: `The on-device zero-shot model assigned ${(labelScore.score * 100).toFixed(0)}% relevance to this label.`,
+        details: `The on-device zero-shot model assigned ${(labelScore.score * 100).toFixed(0)}% relevance to this label.${points !== rawPoints ? ' Its contribution was capped so independent labels cannot dominate the transparent rules.' : ''}`,
       });
     }
 
@@ -170,6 +181,8 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
 export const FUSION_CONSTANTS = {
   baseline: BASELINE_POINTS,
   greenCreditCap: GREEN_CREDIT_CAP,
+  zeroShotPositiveCap: ZERO_SHOT_POSITIVE_CAP,
+  zeroShotGenuineCreditCap: ZERO_SHOT_GENUINE_CREDIT_CAP,
   safeThreshold: SAFE_THRESHOLD,
   scamThreshold: SCAM_THRESHOLD,
 };
