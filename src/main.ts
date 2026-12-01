@@ -105,14 +105,24 @@ function renderGauge(score: number, verdict: Verdict): string {
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (score / 100) * circumference;
+  const valueText = `${tr('riskScore')}: ${score} out of 100 — ${verdictLabel(verdict)}`;
   return `
-    <div class="gauge-wrap" role="img" aria-label="${escapeHtml(tr('riskScore'))}: ${score} out of 100">
+    <div class="gauge-wrap" role="meter" aria-label="${escapeHtml(tr('riskScore'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${score}" aria-valuetext="${escapeHtml(valueText)}">
       <svg class="gauge gauge-${verdict}" viewBox="0 0 140 140" aria-hidden="true">
         <circle class="gauge-track" cx="70" cy="70" r="${radius}"></circle>
-        <circle class="gauge-value" cx="70" cy="70" r="${radius}" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"></circle>
+        <circle class="gauge-value" cx="70" cy="70" r="${radius}" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" style="--gauge-circumference: ${circumference.toFixed(2)}; --gauge-offset: ${offset.toFixed(2)}"></circle>
       </svg>
       <div class="gauge-number"><strong>${score}</strong><span>/100</span></div>
     </div>`;
+}
+
+function verdictIcon(verdict: Verdict): string {
+  const inner = verdict === 'likely-safe'
+    ? '<path d="m17 23 5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'
+    : verdict === 'be-careful'
+      ? '<path d="M24 15v11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M24 32h.01" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>'
+      : '<path d="m18 18 12 12m0-12-12 12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>';
+  return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/>${inner}</svg>`;
 }
 
 function aiStatusHtml(): string {
@@ -120,67 +130,77 @@ function aiStatusHtml(): string {
   if (state.aiStatus === 'pending') {
     return `
       <div class="notice notice-info" role="status">
-        <strong>${escapeHtml(tr('aiPending'))}</strong>
-        <div class="progress-shell" role="progressbar" aria-label="${escapeHtml(tr('modelProgress'))}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" data-ai-progress-bar></div></div>
+        <div class="notice-heading"><span class="status-spinner" aria-hidden="true"></span><strong>${escapeHtml(tr('analyzing'))}</strong></div>
+        <p>${escapeHtml(tr('aiPending'))}</p>
+        <div class="progress-shell" role="progressbar" aria-label="${escapeHtml(tr('modelProgress'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar" data-ai-progress-bar></div></div>
         <span class="small" data-ai-progress>${escapeHtml(tr('modelProgress'))}: starting…</span>
       </div>`;
   }
   if (state.aiStatus === 'unavailable') {
-    return `<div class="notice notice-warning" role="status">${escapeHtml(tr('aiUnavailable'))}</div>`;
+    return `<div class="notice notice-warning" role="status"><span class="notice-icon" aria-hidden="true">!</span><p>${escapeHtml(tr('aiUnavailable'))}</p></div>`;
   }
   if (state.aiStatus === 'ready') {
-    return `<div class="notice notice-success" role="status">${escapeHtml(tr('aiReady'))}</div>`;
+    return `<div class="notice notice-success" role="status"><span class="notice-icon" aria-hidden="true">✓</span><p>${escapeHtml(tr('aiReady'))}</p></div>`;
   }
   return '';
 }
 
 function renderInputSection(): string {
   const samples = SAMPLE_MESSAGES.map((sample) => `
-    <button class="sample-chip" type="button" data-sample-id="${escapeHtml(sample.id)}" title="${escapeHtml(sample.expectationNote)}">
-      <span>${escapeHtml(sample.label)}</span>
-      <small>${escapeHtml(sample.channel)}</small>
+    <button class="sample-chip sample-${sample.expectedVerdict}" type="button" data-sample-id="${escapeHtml(sample.id)}" title="${escapeHtml(sample.expectationNote)}">
+      <span class="sample-copy">
+        <span class="sample-label">${escapeHtml(sample.label)}</span>
+        <small>${escapeHtml(sample.channel)}</small>
+      </span>
+      <span class="sample-signal" aria-hidden="true"></span>
     </button>`).join('');
 
   return `
     <section class="card input-card" aria-labelledby="input-title">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">OfferShield</p>
           <h2 id="input-title">${escapeHtml(tr('inputTitle'))}</h2>
         </div>
-        <span class="privacy-chip">${escapeHtml(tr('localOnlyBadge'))}</span>
       </div>
-      <p class="muted">${escapeHtml(tr('inputHelp'))}</p>
+      <p class="muted input-help" id="input-help">${escapeHtml(tr('inputHelp'))}</p>
 
       <label class="field-label" for="message-input">${escapeHtml(tr('pasteLabel'))}</label>
-      <textarea id="message-input" rows="13" spellcheck="true" placeholder="${escapeHtml(tr('pastePlaceholder'))}">${escapeHtml(state.input)}</textarea>
-      <div class="input-meta">
+      <textarea id="message-input" rows="13" spellcheck="true" aria-describedby="input-help input-meta" aria-invalid="${state.inputMessage ? 'true' : 'false'}" placeholder="${escapeHtml(tr('pastePlaceholder'))}">${escapeHtml(state.input)}</textarea>
+      <div class="input-meta" id="input-meta">
         <span id="character-count">${state.input.length} ${escapeHtml(tr('characters'))}</span>
         <span class="error-text" role="alert">${escapeHtml(state.inputMessage)}</span>
       </div>
 
       <div class="button-row">
-        <button id="analyze-button" class="button primary" type="button">${escapeHtml(tr('analyze'))}</button>
-        <button id="clear-button" class="button ghost" type="button">${escapeHtml(tr('clear'))}</button>
+        <button id="analyze-button" class="button primary" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>${escapeHtml(tr('analyze'))}</span>
+        </button>
+        <button id="clear-button" class="button ghost" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>${escapeHtml(tr('clear'))}</span>
+        </button>
       </div>
 
-      <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="${escapeHtml(tr('dropHere'))}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12 4 4m-4-4-4 4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="${escapeHtml(tr('dropHere'))}" aria-describedby="drop-zone-formats">
+        <span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0-12 4 4m-4-4-4 4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <strong>${escapeHtml(tr('dropHere'))}</strong>
-        <span>.txt, .eml, PNG, JPG</span>
+        <span id="drop-zone-formats">.txt, .eml, PNG, JPG</span>
       </div>
 
       <div class="file-actions">
         <label class="button secondary file-button">
-          ${escapeHtml(tr('chooseFile'))}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h11l3 3v11H5V5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15 5v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+          <span>${escapeHtml(tr('chooseFile'))}</span>
           <input id="text-file-input" type="file" accept=".txt,.eml,text/plain,message/rfc822" />
         </label>
         <label class="button secondary file-button">
-          ${escapeHtml(tr('uploadScreenshot'))}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.5" fill="currentColor"/><path d="m5 17 4-4 3 3 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+          <span>${escapeHtml(tr('uploadScreenshot'))}</span>
           <input id="image-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" />
         </label>
       </div>
-      <p class="small muted" id="file-status" aria-live="polite">${escapeHtml(state.fileMessage)}</p>
+      <p class="small muted file-status" id="file-status" aria-live="polite">${escapeHtml(state.fileMessage)}</p>
 
       <div class="samples-block">
         <h3>${escapeHtml(tr('samplesTitle'))}</h3>
@@ -206,10 +226,10 @@ function flagCard(flag: Flag): string {
   return `
     <details class="flag-card ${flag.kind} severity-${flag.severity}">
       <summary>
-        <span class="flag-title">${escapeHtml(flag.title)}</span>
+        <span class="flag-title"><span class="flag-dot" aria-hidden="true"></span><span>${escapeHtml(flag.title)}</span></span>
         <span class="flag-badges">
-          <span class="badge">${escapeHtml(flag.category)}</span>
-          <span class="badge">${escapeHtml(flag.severity)}</span>
+          <span class="badge badge-category">${escapeHtml(flag.category)}</span>
+          <span class="badge badge-severity badge-${flag.severity}">${escapeHtml(flag.severity)}</span>
         </span>
       </summary>
       <div class="flag-body">
@@ -225,13 +245,13 @@ function renderFlags(flags: Flag[]): string {
   const green = flags.filter((flag) => flag.kind === 'green');
   return `
     <div class="flags-grid">
-      <section aria-labelledby="red-flags-title">
-        <h3 id="red-flags-title">${escapeHtml(tr('redFlags'))} <span class="count-pill">${red.length}</span></h3>
-        ${red.length ? red.map(flagCard).join('') : `<p class="muted">${escapeHtml(tr('noRedFlags'))}</p>`}
+      <section class="flag-column flag-column-red" aria-labelledby="red-flags-title">
+        <h3 id="red-flags-title"><span class="flag-heading-icon" aria-hidden="true"></span>${escapeHtml(tr('redFlags'))} <span class="count-pill">${red.length}</span></h3>
+        ${red.length ? red.map(flagCard).join('') : `<p class="muted empty-note">${escapeHtml(tr('noRedFlags'))}</p>`}
       </section>
-      <section aria-labelledby="green-flags-title">
-        <h3 id="green-flags-title">${escapeHtml(tr('greenFlags'))} <span class="count-pill">${green.length}</span></h3>
-        ${green.length ? green.map(flagCard).join('') : `<p class="muted">${escapeHtml(tr('noneFound'))}</p>`}
+      <section class="flag-column flag-column-green" aria-labelledby="green-flags-title">
+        <h3 id="green-flags-title"><span class="flag-heading-icon" aria-hidden="true"></span>${escapeHtml(tr('greenFlags'))} <span class="count-pill">${green.length}</span></h3>
+        ${green.length ? green.map(flagCard).join('') : `<p class="muted empty-note">${escapeHtml(tr('noneFound'))}</p>`}
       </section>
     </div>`;
 }
@@ -281,22 +301,26 @@ function contributionSourceLabel(source: string): string {
 }
 
 function renderWhyScore(result: AnalysisResult): string {
+  const maxPoints = Math.max(...result.assessment.contributions.map((item) => Math.abs(item.points)), 1);
   const rows = result.assessment.contributions.map((item) => {
     const pointClass = item.points > 0 ? 'points-positive' : item.points < 0 ? 'points-negative' : 'points-neutral';
     const points = item.points > 0 ? `+${item.points}` : `${item.points}`;
+    const meterWidth = Math.round((Math.abs(item.points) / maxPoints) * 100);
+    const meterClass = item.points > 0 ? 'meter-positive' : item.points < 0 ? 'meter-negative' : 'meter-neutral';
     return `
       <li class="contribution-row">
-        <div>
+        <div class="contribution-content">
           <strong>${escapeHtml(item.label)}</strong>
           <span class="small muted">${escapeHtml(contributionSourceLabel(item.source))}</span>
           <p>${escapeHtml(item.details)}</p>
+          <span class="contribution-meter" aria-hidden="true"><span class="meter-fill ${meterClass}" style="width: ${meterWidth}%"></span></span>
         </div>
         <span class="points ${pointClass}">${points}</span>
       </li>`;
   }).join('');
   return `
     <details class="subcard why-score">
-      <summary>${escapeHtml(tr('whyScore'))}</summary>
+      <summary><span>${escapeHtml(tr('whyScore'))}</span></summary>
       <ol class="contribution-list">${rows}</ol>
     </details>`;
 }
@@ -305,10 +329,20 @@ function renderResultsSection(): string {
   if (!state.analysis) {
     return `
       <section class="card results-card empty" aria-labelledby="results-title">
-        <h2 id="results-title">${escapeHtml(tr('resultsTitle'))}</h2>
+        <div class="section-heading compact empty-heading">
+          <div>
+            <p class="eyebrow">${escapeHtml(tr('appTitle'))}</p>
+            <h2 id="results-title">${escapeHtml(tr('resultsTitle'))}</h2>
+          </div>
+          <span class="empty-score" aria-hidden="true">—</span>
+        </div>
         <div class="empty-state">
-          <svg viewBox="0 0 80 80" aria-hidden="true"><path d="M40 8 68 18v18c0 17-11 29-28 36C23 65 12 53 12 36V18l28-10Z" fill="none" stroke="currentColor" stroke-width="4"/><path d="m29 39 8 8 15-17" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <p>${escapeHtml(tr('emptyResults'))}</p>
+          <div class="empty-visual" aria-hidden="true">
+            <svg viewBox="0 0 80 80"><path d="M40 8 68 18v18c0 17-11 29-28 36C23 65 12 53 12 36V18l28-10Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m29 39 8 8 15-17" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="empty-scan-line"></span>
+          </div>
+          <p class="empty-lede">${escapeHtml(tr('emptyResults'))}</p>
+          <button class="button secondary empty-sample-button" type="button" data-sample-id="${escapeHtml(SAMPLE_MESSAGES[0].id)}">${escapeHtml(tr('samplesTitle'))}</button>
         </div>
       </section>`;
   }
@@ -319,15 +353,20 @@ function renderResultsSection(): string {
 
   return `
     <section class="results-stack" aria-labelledby="results-title">
-      <div class="verdict-card verdict-${assessment.verdict}" aria-live="polite">
+      <div class="verdict-card verdict-${assessment.verdict}" aria-live="polite" aria-atomic="true">
         <div class="verdict-copy">
-          <p class="eyebrow">${escapeHtml(tr('resultsTitle'))}</p>
-          <h2 id="results-title">${escapeHtml(verdictLabel(assessment.verdict))}</h2>
+          <div class="verdict-heading">
+            <span class="verdict-icon" aria-hidden="true">${verdictIcon(assessment.verdict)}</span>
+            <div>
+              <p class="eyebrow">${escapeHtml(tr('resultsTitle'))}</p>
+              <h2 id="results-title">${escapeHtml(verdictLabel(assessment.verdict))}</h2>
+            </div>
+          </div>
           <div class="verdict-meta">
             <span class="mode-pill">${escapeHtml(modeLabel())}</span>
-            <span>${escapeHtml(tr('confidence'))}: <strong>${escapeHtml(tr(confidenceKey))}</strong></span>
+            <span class="confidence-pill">${escapeHtml(tr('confidence'))}: <strong>${escapeHtml(tr(confidenceKey))}</strong></span>
           </div>
-          <p class="muted">${escapeHtml(assessment.confidenceExplanation)}</p>
+          <p class="muted confidence-copy">${escapeHtml(assessment.confidenceExplanation)}</p>
           <p class="small warning-text">${escapeHtml(tr('assistantWarning'))}</p>
         </div>
         <div class="gauge-column">
@@ -339,7 +378,13 @@ function renderResultsSection(): string {
       ${aiStatusHtml()}
 
       <section class="subcard" aria-labelledby="highlighted-title">
-        <h3 id="highlighted-title">${escapeHtml(tr('highlightedMessage'))}</h3>
+        <div class="section-heading compact evidence-heading">
+          <h3 id="highlighted-title">${escapeHtml(tr('highlightedMessage'))}</h3>
+          <div class="highlight-legend">
+            <span><i class="legend-swatch legend-red" aria-hidden="true"></i>${escapeHtml(tr('redFlags'))}</span>
+            <span><i class="legend-swatch legend-green" aria-hidden="true"></i>${escapeHtml(tr('greenFlags'))}</span>
+          </div>
+        </div>
         <div class="highlighted-text">${highlightHtml(result)}</div>
       </section>
 
@@ -353,7 +398,10 @@ function renderResultsSection(): string {
             <h3 id="safe-reply-title">${escapeHtml(tr('safeReplyTitle'))}</h3>
             <p class="small muted">${escapeHtml(tr('safeReplyHelp'))}</p>
           </div>
-          <button id="copy-reply-button" class="button secondary" type="button">${escapeHtml(state.copyMessage || tr('copyReply'))}</button>
+          <button id="copy-reply-button" class="button secondary" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V5a1 1 0 0 1 1-1h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span>${escapeHtml(state.copyMessage || tr('copyReply'))}</span>
+          </button>
         </div>
         <pre>${escapeHtml(SAFE_REPLY_TEMPLATE)}</pre>
       </section>
@@ -366,10 +414,14 @@ function renderHistory(): string {
   const items = state.history.map((item) => `
     <li class="history-item">
       <button class="history-main" type="button" data-history-load="${escapeHtml(item.id)}">
+        <span class="history-topline">
+          <span class="history-score history-${item.verdict}">${item.score}</span>
+          <span class="history-verdict">${escapeHtml(verdictLabel(item.verdict))}</span>
+        </span>
         <span class="history-excerpt">${escapeHtml(item.excerpt || item.text.slice(0, 120))}</span>
-        <span class="small muted">${escapeHtml(formatDate(item.createdAt))} • ${item.score}/100 • ${escapeHtml(verdictLabel(item.verdict))}</span>
+        <span class="small muted history-date">${escapeHtml(formatDate(item.createdAt))}</span>
       </button>
-      <button class="icon-button" type="button" data-history-delete="${escapeHtml(item.id)}" aria-label="${escapeHtml(tr('delete'))}">×</button>
+      <button class="icon-button" type="button" data-history-delete="${escapeHtml(item.id)}" aria-label="${escapeHtml(tr('delete'))}"><span aria-hidden="true">×</span></button>
     </li>`).join('');
 
   return `
@@ -381,7 +433,7 @@ function renderHistory(): string {
         </div>
         <button id="clear-history-button" class="button ghost" type="button" ${state.history.length ? '' : 'disabled'}>${escapeHtml(tr('clearHistory'))}</button>
       </div>
-      ${state.history.length ? `<ul class="history-list">${items}</ul>` : `<p class="muted">${escapeHtml(tr('emptyHistory'))}</p>`}
+      ${state.history.length ? `<ul class="history-list">${items}</ul>` : `<p class="muted empty-note">${escapeHtml(tr('emptyHistory'))}</p>`}
     </section>`;
 }
 
@@ -393,24 +445,57 @@ function render(): void {
     <a class="skip-link" href="#message-input">${escapeHtml(tr('skipToInput'))}</a>
     <header class="site-header">
       <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="currentColor" opacity=".16"/><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m17 23 5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div><strong>${escapeHtml(tr('appTitle'))}</strong><span>${escapeHtml(tr('tagline'))}</span></div>
+        <span class="brand-icon"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="currentColor" opacity=".2"/><path d="M24 4 40 10v11c0 10.5-6.5 18-16 23C14.5 39 8 31.5 8 21V10l16-6Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m17 23 5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <div class="brand-copy"><strong>${escapeHtml(tr('appTitle'))}</strong><span>${escapeHtml(tr('tagline'))}</span></div>
       </div>
       <div class="header-actions">
         <label class="language-select"><span>${escapeHtml(tr('language'))}</span>
-          <select id="language-select">
+          <select id="language-select" aria-label="${escapeHtml(tr('language'))}">
             <option value="en" ${state.language === 'en' ? 'selected' : ''}>English</option>
             <option value="hi" ${state.language === 'hi' ? 'selected' : ''}>हिन्दी</option>
           </select>
         </label>
-        <button id="theme-toggle" class="button secondary small-button" type="button">${escapeHtml(state.theme === 'dark' ? tr('light') : tr('dark'))}</button>
+        <button id="theme-toggle" class="button secondary small-button theme-toggle" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <g class="icon-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2M12 19.2v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.8 12h2M19.2 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></g>
+            <g class="icon-moon"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></g>
+          </svg>
+          <span>${escapeHtml(state.theme === 'dark' ? tr('light') : tr('dark'))}</span>
+        </button>
       </div>
     </header>
 
-    <section class="hero">
-      <div class="privacy-banner">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <span>${escapeHtml(tr('privacyBanner'))}</span>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="hero-kicker">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>${escapeHtml(tr('localOnlyBadge'))}</span>
+        </div>
+        <h1 id="hero-title">${escapeHtml(tr('tagline'))}</h1>
+        <p class="hero-lede">${escapeHtml(tr('inputHelp'))}</p>
+        <div class="privacy-banner">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>${escapeHtml(tr('privacyBanner'))}</span>
+        </div>
+      </div>
+      <div class="scan-preview" aria-hidden="true">
+        <div class="preview-window">
+          <div class="preview-toolbar"><span></span><span></span><span></span></div>
+          <div class="preview-body">
+            <div class="preview-lines">
+              <span class="preview-line wide"></span>
+              <span class="preview-line medium danger-line"></span>
+              <span class="preview-line wide"></span>
+              <span class="preview-line short success-line"></span>
+              <span class="preview-line medium"></span>
+            </div>
+            <div class="preview-gauge">
+              <svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="31"></circle><circle class="preview-gauge-value" cx="40" cy="40" r="31"></circle></svg>
+              <svg class="preview-shield" viewBox="0 0 48 48"><path d="M24 5 39 11v10c0 10-6 17-15 21C15 38 9 31 9 21V11l15-6Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="m18 24 4 4 8-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+          <div class="preview-footer"><span></span><span></span><span></span></div>
+        </div>
       </div>
     </section>
 
@@ -448,9 +533,23 @@ function setFileMessage(message: string): void {
 function updateAiProgress(progress: MLProgress): void {
   const text = document.querySelector('[data-ai-progress]');
   const bar = document.querySelector<HTMLDivElement>('[data-ai-progress-bar]');
+  const shell = bar?.closest('.progress-shell');
   const percentText = progress.percent === null ? '' : ` ${progress.percent}%`;
   if (text) text.textContent = `${progress.message}${percentText}`;
   if (bar && progress.percent !== null) bar.style.width = `${progress.percent}%`;
+  if (shell) {
+    if (progress.percent === null) shell.removeAttribute('aria-valuenow');
+    else shell.setAttribute('aria-valuenow', String(progress.percent));
+  }
+}
+
+function scrollResultsIntoView(): void {
+  if (!window.matchMedia('(max-width: 1020px)').matches) return;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelector('#results-region')?.scrollIntoView({
+    behavior: reducedMotion ? 'auto' : 'smooth',
+    block: 'start',
+  });
 }
 
 function persistHistory(items: StoredAnalysis[]): void {
@@ -611,6 +710,7 @@ function bindEvents(): void {
       state.fileMessage = '';
       render();
       void performAnalysis();
+      window.setTimeout(scrollResultsIntoView, 60);
     });
   });
 
@@ -694,6 +794,7 @@ function bindEvents(): void {
       state.input = item.text;
       render();
       void performAnalysis();
+      window.setTimeout(scrollResultsIntoView, 60);
     });
   });
 }
