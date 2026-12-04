@@ -4,6 +4,13 @@ OfferShield is a privacy-first browser application that helps students assess in
 
 The application is intentionally transparent: every red flag is shown, the exact matched text is highlighted, the scoring contribution is explained, and the result is framed as decision support rather than a guarantee.
 
+## Live demo
+
+- **Live app:** <https://offershield-woad.vercel.app> (no sign-in, no API key)
+- **Pages:** Home `/`, Analyzer `/analyzer`, How it works `/how-it-works`, Scam library `/examples`, About and privacy `/privacy`
+- **Try it in 30 seconds:** open `/analyzer`, click a fictional sample such as "Internship with “refundable” joining fee", and read the highlighted evidence and the "Why this score?" breakdown.
+- Built for [SLAY HACKS 2026](https://slayy-hacks.devpost.com/).
+
 ## Why this exists
 
 Students looking for internships and first jobs are frequent targets of fake-offer scams. Common patterns include registration or training fees, “refundable” deposits, pressure to move to Telegram or WhatsApp, unrealistic pay for little work, requests for Aadhaar/PAN/bank details, OTP theft, task scams, and shortened links.
