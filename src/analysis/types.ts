@@ -62,6 +62,7 @@ export interface MLSignals {
 
 export type Verdict = 'likely-safe' | 'be-careful' | 'likely-scam';
 export type Confidence = 'low' | 'medium' | 'high';
+export type ConfidenceReason = 'no-evidence' | 'strong-agreement' | 'mixed-evidence' | 'limited-evidence';
 export type AnalysisMode = 'rules-only' | 'rules+ml';
 
 export interface ScoreContribution {
@@ -69,6 +70,13 @@ export interface ScoreContribution {
   label: string;
   points: number;
   details: string;
+  /**
+   * Stable machine key (for example `baseline`, `rule:registration-fee`, `ai-zero-shot:<label>`)
+   * so the UI can show the same contribution in another language without parsing English text.
+   */
+  key: string;
+  /** Numbers the localized text needs (match counts, percentages, caps...). */
+  params?: Record<string, number | string>;
 }
 
 export interface Assessment {
@@ -76,6 +84,7 @@ export interface Assessment {
   verdict: Verdict;
   confidence: Confidence;
   confidenceExplanation: string;
+  confidenceReason: ConfidenceReason;
   mode: AnalysisMode;
   contributions: ScoreContribution[];
   redEvidenceCount: number;

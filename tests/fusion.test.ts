@@ -131,3 +131,68 @@ describe('score fusion', () => {
     expect(fuseSignals([]).mode).toBe('rules-only');
   });
 });
+
+describe('AI corroboration gating (audit finding)', () => {
+  const NEUTRAL_ML: MLSignals = {
+    zeroShot: [
+      { label: 'asks the candidate to pay money', score: 0.9 },
+      { label: 'requests personal identity documents', score: 0.8 },
+      { label: 'pressures the recipient with urgency', score: 0.7 },
+      { label: 'moves the conversation to a messaging app', score: 0.6 },
+      { label: 'is a genuine job offer with a clear interview process', score: 0.9 },
+    ],
+    patternMatches: [],
+    models: { zeroShot: 'test-zero-shot', embeddings: 'test-embeddings' },
+  };
+
+  it('adds no points when no transparent rule backs the zero-shot labels', () => {
+    const withoutAi = fuseSignals([]);
+    const withAi = fuseSignals([], NEUTRAL_ML, { wordCount: 30 });
+    expect(withAi.score).toBe(withoutAi.score);
+    expect(withAi.mode).toBe('rules+ml');
+    const note = withAi.contributions.find((item) => item.key === 'ai-uncounted');
+    expect(note?.points).toBe(0);
+    expect(note?.details).toContain('no transparent rule backed that up');
+  });
+
+  it('counts a zero-shot label only when a rule in a matching category fired', () => {
+    const flags = flagsFor('Please pay the registration fee.');
+    const result = fuseSignals(flags, NEUTRAL_ML, { wordCount: 30 });
+    const aiLabels = result.contributions.filter((item) => item.source === 'ml-zero-shot' && item.points !== 0).map((item) => item.key);
+    expect(aiLabels).toContain('ai-zero-shot:asks the candidate to pay money');
+    expect(aiLabels).not.toContain('ai-zero-shot:requests personal identity documents');
+    expect(aiLabels).not.toContain('ai-zero-shot:pressures the recipient with urgency');
+    expect(aiLabels).not.toContain('ai-zero-shot:moves the conversation to a messaging app');
+  });
+
+  it('does not give genuine-offer credit while a critical red flag is present', () => {
+    const flags = flagsFor('Please pay the registration fee. The interview process includes two rounds.');
+    const result = fuseSignals(flags, NEUTRAL_ML, { wordCount: 30 });
+    expect(result.contributions.some((item) => item.key === 'ai-zero-shot:is a genuine job offer with a clear interview process' && item.points !== 0)).toBe(false);
+  });
+
+  it('gives bounded genuine-offer credit when positive rules exist and nothing critical fired', () => {
+    const flags = flagsFor('The interview process includes two rounds and a careers portal application ID ABC-1234.');
+    const result = fuseSignals(flags, NEUTRAL_ML, { wordCount: 30 });
+    const credit = result.contributions.find((item) => item.key === 'ai-zero-shot:is a genuine job offer with a clear interview process');
+    expect(credit).toBeDefined();
+    expect(credit!.points).toBeLessThan(0);
+    expect(credit!.points).toBeGreaterThanOrEqual(-FUSION_CONSTANTS.zeroShotGenuineCreditCap);
+  });
+
+  it('ignores AI signals for very short messages', () => {
+    const flags = flagsFor('Please share the OTP.');
+    const result = fuseSignals(flags, NEUTRAL_ML, { wordCount: 4 });
+    expect(result.score).toBe(fuseSignals(flags).score);
+    expect(result.contributions.find((item) => item.key === 'ai-short')?.points).toBe(0);
+  });
+
+  it('uses independent (multi-label) zero-shot scores', async () => {
+    const { ZERO_SHOT_OPTIONS } = await import('../src/ml/signals');
+    expect(ZERO_SHOT_OPTIONS.multi_label).toBe(true);
+  });
+
+  it('exposes a stable confidence reason for localisation', () => {
+    expect(fuseSignals([]).confidenceReason).toBe('no-evidence');
+  });
+});

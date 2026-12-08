@@ -1,4 +1,5 @@
 import { extractEmails, extractMoney } from './entities';
+import { EXTRA_PATTERNS, isNegatedMultilingual, mentionsInterviewProcess } from './multilingual';
 import type { Flag, FlagKind, RuleMatch, Severity, TextSpan } from './types';
 
 interface RuleDefinition {
@@ -14,15 +15,18 @@ interface RuleDefinition {
   patterns?: RegExp[];
   matcher?: (text: string) => TextSpan[];
   ignoreNegated?: boolean;
+  /** When it returns true the whole rule is skipped for this text. */
+  suppressIf?: (text: string) => boolean;
 }
 
 const PAYMENT_ADVICE = 'Never pay a registration, training, deposit, equipment, or verification charge to receive a job. Legitimate employers do not ask candidates to pay to join.';
 const VERIFY_ADVICE = 'Pause and verify the sender, company registration, official website, and interview process before replying or sharing anything.';
 const IDENTITY_ADVICE = 'Do not share identity or financial information until the employer and written offer are independently verified. Never share an OTP.';
 
-function isNegated(text: string, start: number): boolean {
+function isNegated(text: string, start: number, end: number): boolean {
   const before = text.slice(Math.max(0, start - 60), start);
-  return /\b(?:no|never|not|without|zero|free\s+of|do\s+not|does\s+not|don'?t)\b[^.!?\n]{0,50}$/iu.test(before);
+  return /\b(?:no|never|not|without|zero|free\s+of|do\s+not|does\s+not|don'?t)\b[^.!?\n]{0,50}$/iu.test(before)
+    || isNegatedMultilingual(text, start, end);
 }
 
 function spansFromRegex(text: string, regex: RegExp): TextSpan[] {
@@ -89,8 +93,12 @@ function officialDomainEmailMatcher(text: string): TextSpan[] {
 function feePlusDeadlineMatcher(text: string): TextSpan[] {
   const feeRe = /\b(?:registration|joining|training|processing|verification|application)?\s*(?:fee|fees|charge|charges|deposit|payment|amount)\b|(?:pay|transfer|send)\s+(?:₹|rs\.?|inr|\$)/giu;
   const urgencyRe = /\b(?:within\s+\d+\s+(?:hours?|days?)|today|immediately|urgent(?:ly)?|last\s+date|act\s+fast|limited\s+(?:slots?|seats?)|before\s+tonight)\b/giu;
-  const fees = spansFromRegex(text, feeRe);
-  const deadlines = spansFromRegex(text, urgencyRe);
+  // Devanagari and romanized-Hindi equivalents (\b does not work for Devanagari, so use letter/mark lookarounds).
+  const feeDeva = /(?<![\p{L}\p{M}])(?:फ\u093C?ीस|शुल्क|डिपॉजिट|जमा\s+(?:करें|करना|कर\s+दें))(?![\p{L}\p{M}])/gu;
+  const urgencyDeva = /(?<![\p{L}\p{M}])(?:आज|तुरंत|जल्दी|अभी|\d+\s+घंटे|सीमित\s+सीटें)(?![\p{L}\p{M}])/gu;
+  const urgencyHinglish = /\b(?:aaj|abhi|turant|jaldi|\d+\s+ghante)\b/giu;
+  const fees = [...spansFromRegex(text, feeRe), ...spansFromRegex(text, feeDeva)];
+  const deadlines = [...spansFromRegex(text, urgencyRe), ...spansFromRegex(text, urgencyDeva), ...spansFromRegex(text, urgencyHinglish)];
   const spans: TextSpan[] = [];
 
   for (const fee of fees) {
@@ -381,6 +389,8 @@ const RED_RULES: RuleDefinition[] = [
     category: 'Process bypass',
     title: 'Unexplained selection or congratulation',
     weight: 4,
+    // A selection that follows a described interview process is normal hiring, not an "unexplained" one.
+    suppressIf: mentionsInterviewProcess,
     explanation: 'Being congratulated for selection without a clear application, interview, or requisition trail is a common lure.',
     simpleExplanation: 'It congratulates you for selection you cannot trace to a real application.',
     advice: 'Ask for the requisition number, interview record, and official written offer before proceeding.',
@@ -579,12 +589,14 @@ export const RED_RULE_COUNT = RED_RULES.length;
 export const GREEN_RULE_COUNT = GREEN_RULES.length;
 
 function executeRule(text: string, rule: RuleDefinition): RuleMatch[] {
-  const spans = rule.matcher ? rule.matcher(text) : (rule.patterns ?? []).flatMap((pattern) => spansFromRegex(text, pattern));
+  if (rule.suppressIf?.(text)) return [];
+  const patterns = [...(rule.patterns ?? []), ...(EXTRA_PATTERNS[rule.id] ?? [])];
+  const spans = rule.matcher ? rule.matcher(text) : patterns.flatMap((pattern) => spansFromRegex(text, pattern));
   const unique = new Map<string, RuleMatch>();
 
   for (const span of spans) {
     if (span.start < 0 || span.end <= span.start || span.end > text.length) continue;
-    if (rule.ignoreNegated && isNegated(text, span.start)) continue;
+    if (rule.ignoreNegated && isNegated(text, span.start, span.end)) continue;
     const key = `${span.start}:${span.end}`;
     if (!unique.has(key)) {
       unique.set(key, {

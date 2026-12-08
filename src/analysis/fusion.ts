@@ -1,4 +1,4 @@
-import type { Assessment, Confidence, Flag, MLSignals, ScoreContribution, Verdict } from './types';
+import type { Assessment, Confidence, ConfidenceReason, Flag, MLSignals, ScoreContribution, Verdict } from './types';
 
 const BASELINE_POINTS = 12;
 const RESIDUAL_RISK_FLOOR = 3;
@@ -8,6 +8,23 @@ const PAYMENT_DEMAND_CATEGORY_CAP = 40;
 const ZERO_SHOT_GENUINE_CREDIT_CAP = 8;
 const SAFE_THRESHOLD = 30;
 const SCAM_THRESHOLD = 65;
+/** Below this many words the zero-shot/embedding models only see noise, so AI points are not counted. */
+export const MIN_WORDS_FOR_AI = 8;
+/** A zero-shot label must be at least this confident before we even mention it as "not counted". */
+const UNCOUNTED_MENTION_THRESHOLD = 0.5;
+
+/**
+ * Which transparent-rule categories can corroborate each zero-shot label. A positive AI label is only
+ * counted when a rule in a matching category already fired: the model may agree with the rules, it may
+ * never raise the score on its own. (The 'genuine' label is handled separately below.)
+ */
+const ZERO_SHOT_CORROBORATING_CATEGORIES: Record<string, string[]> = {
+  'asks the candidate to pay money': ['Payment demand', 'Payment rail'],
+  'requests personal identity documents': ['Sensitive data'],
+  'pressures the recipient with urgency': ['Pressure'],
+  'moves the conversation to a messaging app': ['Channel switching'],
+};
+const GENUINE_LABEL = 'is a genuine job offer with a clear interview process';
 
 const ZERO_SHOT_WEIGHTS: Record<string, number> = {
   'asks the candidate to pay money': 14,
@@ -32,7 +49,7 @@ function patternPoints(similarity: number): number {
   return 5 + ((similarity - 0.4) / 0.6) * 10;
 }
 
-function confidenceFor(score: number, redCount: number, greenCount: number, hasMl: boolean): { confidence: Confidence; explanation: string } {
+function confidenceFor(score: number, redCount: number, greenCount: number, hasMl: boolean): { confidence: Confidence; explanation: string; reason: ConfidenceReason } {
   const evidenceCount = redCount + greenCount;
   const distanceToBoundary = score >= SCAM_THRESHOLD
     ? score - SCAM_THRESHOLD
@@ -44,23 +61,27 @@ function confidenceFor(score: number, redCount: number, greenCount: number, hasM
   if (evidenceCount === 0) {
     return {
       confidence: 'low',
+      reason: 'no-evidence',
       explanation: 'There is little evidence either way, so this is a low-confidence assessment rather than proof of safety.',
     };
   }
   if (adjustedMargin >= 20 && evidenceCount >= 3) {
     return {
       confidence: 'high',
+      reason: 'strong-agreement',
       explanation: `Several independent signals point the same way and the score is well inside the '${verdictForScore(score)}' range.`,
     };
   }
   if (adjustedMargin >= 8 || evidenceCount >= 2) {
     return {
       confidence: 'medium',
+      reason: 'mixed-evidence',
       explanation: 'There is meaningful evidence, but the result is close enough to a boundary or mixed enough that manual verification remains important.',
     };
   }
   return {
     confidence: 'low',
+    reason: 'limited-evidence',
     explanation: 'The evidence is limited or close to a verdict boundary, so treat the score as a prompt to verify rather than a conclusion.',
   };
 }
@@ -103,10 +124,16 @@ function patternCorroborationFactor(patternId: string, flags: Flag[]): { factor:
   return { factor: 0, directlyCorroborated: false };
 }
 
-export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessment {
+export interface FuseOptions {
+  /** Word count of the analysed text. When given, very short input ignores AI signals. */
+  wordCount?: number;
+}
+
+export function fuseSignals(flags: Flag[], ml: MLSignals | null = null, options: FuseOptions = {}): Assessment {
   const contributions: ScoreContribution[] = [
     {
       source: 'baseline',
+      key: 'baseline',
       label: 'Baseline uncertainty',
       points: BASELINE_POINTS,
       details: 'Text alone can never prove an offer is genuine, so every assessment starts with a small baseline risk and keeps a small residual-risk floor.',
@@ -133,6 +160,8 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
       rulePoints += points;
       contributions.push({
         source: 'rule',
+        key: `rule:${flag.ruleId}`,
+        params: { matches: flag.matches.length, cap: PAYMENT_DEMAND_CATEGORY_CAP, capped: scaled ? 1 : 0 },
         label: flag.title,
         points,
         details: `${flag.explanation} Matched ${flag.matches.length} time${flag.matches.length === 1 ? '' : 's'}.${scaled ? ` Payment-demand evidence is proportionally capped at ${PAYMENT_DEMAND_CATEGORY_CAP} points so several overlapping ways of asking for the same money are not treated as independent crimes.` : ''}`,
@@ -152,6 +181,8 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
     greenCredit += credit;
     contributions.push({
       source: 'green',
+      key: `green:${flag.ruleId}`,
+      params: { cap: GREEN_CREDIT_CAP },
       label: flag.title,
       points: -credit,
       details: `${flag.explanation} Positive evidence credit is capped at ${GREEN_CREDIT_CAP} points in total.`,
@@ -160,6 +191,8 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
   if (greenRaw > GREEN_CREDIT_CAP) {
     contributions.push({
       source: 'green',
+      key: 'green-cap',
+      params: { raw: greenRaw, cap: GREEN_CREDIT_CAP },
       label: 'Positive-signal cap',
       points: 0,
       details: `${greenRaw} points of positive evidence were found, but only ${GREEN_CREDIT_CAP} points are credited so copied reassurance language cannot overwhelm serious red flags.`,
@@ -167,11 +200,35 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
   }
 
   let mlPoints = 0;
-  if (ml) {
+  const tooShortForAi = ml !== null && options.wordCount !== undefined && options.wordCount < MIN_WORDS_FOR_AI;
+  if (ml && tooShortForAi) {
+    contributions.push({
+      source: 'ml-zero-shot',
+      key: 'ai-short',
+      params: { words: options.wordCount ?? 0, min: MIN_WORDS_FOR_AI },
+      label: 'AI: not counted (very short message)',
+      points: 0,
+      details: `The message has only ${options.wordCount} words (fewer than ${MIN_WORDS_FOR_AI}). The on-device models are unreliable on very little text, so their output was shown but not counted toward the score.`,
+    });
+  } else if (ml) {
+    const redCategories = new Set(flags.filter((flag) => flag.kind === 'red').map((flag) => flag.category));
+    const hasCriticalRed = flags.some((flag) => flag.kind === 'red' && flag.severity === 'critical');
     let remainingPositiveMl = ZERO_SHOT_POSITIVE_CAP;
+    const uncounted: Array<{ label: string; score: number }> = [];
+
     for (const labelScore of ml.zeroShot) {
       const weight = ZERO_SHOT_WEIGHTS[labelScore.label];
       if (!weight) continue;
+
+      // The model may only AGREE with the transparent rules, never raise the score by itself.
+      const corroborated = labelScore.label === GENUINE_LABEL
+        ? greenEvidenceCount > 0 && !hasCriticalRed
+        : (ZERO_SHOT_CORROBORATING_CATEGORIES[labelScore.label] ?? []).some((category) => redCategories.has(category));
+      if (!corroborated) {
+        if (labelScore.score >= UNCOUNTED_MENTION_THRESHOLD) uncounted.push({ label: labelScore.label, score: labelScore.score });
+        continue;
+      }
+
       const rawPoints = roundPoints(labelScore.score * weight);
       if (Math.abs(rawPoints) < 0.1) continue;
       let points = rawPoints;
@@ -185,9 +242,23 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
       mlPoints += points;
       contributions.push({
         source: 'ml-zero-shot',
+        key: `ai-zero-shot:${labelScore.label}`,
+        params: { percent: Math.round(labelScore.score * 100), capped: points !== rawPoints ? 1 : 0 },
         label: `AI: ${labelScore.label}`,
         points,
-        details: `The on-device zero-shot model assigned ${(labelScore.score * 100).toFixed(0)}% relevance to this label.${points !== rawPoints ? ' Its contribution was capped so independent labels cannot dominate the transparent rules.' : ''}`,
+        details: `The on-device zero-shot model assigned ${(labelScore.score * 100).toFixed(0)}% relevance to this label, and a matching transparent rule also fired, so it counts as corroborating evidence.${points !== rawPoints ? ' Its contribution was capped so independent labels cannot dominate the transparent rules.' : ''}`,
+      });
+    }
+
+    if (uncounted.length > 0) {
+      const summary = uncounted.map((item) => `“${item.label}” (${Math.round(item.score * 100)}%)`).join(', ');
+      contributions.push({
+        source: 'ml-zero-shot',
+        key: 'ai-uncounted',
+        params: { labels: uncounted.map((item) => item.label).join(' | '), count: uncounted.length },
+        label: 'AI: leaning not counted (no matching rule evidence)',
+        points: 0,
+        details: `The zero-shot model leaned toward ${summary}, but no transparent rule backed that up, so it adds no points. Zero-shot scores on short or unusual wording can be confidently wrong.`,
       });
     }
 
@@ -205,6 +276,12 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
           : 'Because sentence embeddings can confuse negated or merely related wording, similarity is explanatory only and adds no points unless corroborated by a red-flag rule.';
       contributions.push({
         source: 'ml-pattern',
+        key: 'ai-pattern',
+        params: {
+          percent: Math.round(bestPattern.similarity * 100),
+          corroboration: corroboration.directlyCorroborated ? 'direct' : corroboration.factor > 0 ? 'partial' : 'none',
+          counted: points > 0 ? 1 : 0,
+        },
         label: 'AI: similarity to known scam patterns',
         points,
         details: points > 0 ? `${similarityText} ${corroborationText}` : `No countable scam-pattern similarity was found; closest similarity was ${(bestPattern.similarity * 100).toFixed(0)}%. ${corroborationText}`,
@@ -217,6 +294,8 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
   if (Math.round(rawScore) !== score) {
     contributions.push({
       source: 'baseline',
+      key: 'range',
+      params: { unclamped: roundPoints(rawScore) },
       label: 'Score range adjustment',
       points: 0,
       details: `The unclamped evidence total was ${roundPoints(rawScore)}, but the displayed risk score is constrained to the 0–100 scale with a small residual-risk floor. This adjustment does not add or remove evidence.`,
@@ -230,6 +309,7 @@ export function fuseSignals(flags: Flag[], ml: MLSignals | null = null): Assessm
     verdict,
     confidence: confidence.confidence,
     confidenceExplanation: confidence.explanation,
+    confidenceReason: confidence.reason,
     mode: ml ? 'rules+ml' : 'rules-only',
     contributions,
     redEvidenceCount,
