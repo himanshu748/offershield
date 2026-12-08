@@ -2,6 +2,8 @@ import './styles.css';
 import { analyzeText, refineWithMl } from './analysis/analyze';
 import type { AnalysisResult, EntityMatch, Flag, Verdict } from './analysis/types';
 import { SAMPLE_MESSAGES } from './data/samples';
+import { isMostlyDevanagari } from './analysis/multilingual';
+import { confidenceExplanationHi, localizeContribution, localizeFlag, SAFE_REPLY_TEMPLATE_HI } from './i18n/hi';
 import { checklistKeys, t, verdictKey, type Language, type MessageKey } from './i18n/strings';
 import { extractTextFromEml } from './input/eml';
 import { recognizeImageText } from './input/ocr';
@@ -13,7 +15,7 @@ import { buildHighlightSegments } from './ui/highlight';
 import { SAFE_REPLY_TEMPLATE } from './ui/safeReply';
 
 type Theme = 'light' | 'dark';
-type AiStatus = 'idle' | 'pending' | 'ready' | 'unavailable';
+type AiStatus = 'idle' | 'pending' | 'ready' | 'unavailable' | 'skipped';
 
 interface AppState {
   language: Language;
@@ -218,6 +220,10 @@ function formatDate(iso: string): string {
   });
 }
 
+function safeReplyTemplate(): string {
+  return state.language === 'hi' ? SAFE_REPLY_TEMPLATE_HI : SAFE_REPLY_TEMPLATE;
+}
+
 function modeLabel(): string {
   return state.aiStatus === 'ready' ? tr('aiEnhancedMode') : tr('rulesOnlyMode');
 }
@@ -226,7 +232,7 @@ function renderGauge(score: number, verdict: Verdict): string {
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (score / 100) * circumference;
-  const valueText = `${tr('riskScore')}: ${score} out of 100 — ${verdictLabel(verdict)}`;
+  const valueText = `${tr('riskScore')}: ${score} ${tr('scoreOutOf')} — ${verdictLabel(verdict)}`;
   return `
     <div class="gauge-wrap" role="meter" aria-label="${escapeHtml(tr('riskScore'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${score}" aria-valuetext="${escapeHtml(valueText)}">
       <svg class="gauge gauge-${verdict}" viewBox="0 0 140 140" aria-hidden="true">
@@ -259,6 +265,9 @@ function aiStatusHtml(): string {
   }
   if (state.aiStatus === 'unavailable') {
     return `<div class="notice notice-warning" role="status"><span class="notice-icon" aria-hidden="true">!</span><p>${escapeHtml(tr('aiUnavailable'))}</p></div>`;
+  }
+  if (state.aiStatus === 'skipped') {
+    return `<div class="notice notice-info" role="status"><span class="notice-icon" aria-hidden="true">i</span><p>${escapeHtml(tr('aiSkippedLanguage'))}</p></div>`;
   }
   if (state.aiStatus === 'ready') {
     return `<div class="notice notice-success" role="status"><span class="notice-icon" aria-hidden="true">✓</span><p>${escapeHtml(tr('aiReady'))}</p></div>`;
@@ -336,27 +345,28 @@ function highlightHtml(result: AnalysisResult): string {
     const escaped = escapeHtml(segment.text);
     if (!segment.flag) return escaped;
     const flag = segment.flag;
-    return `<span class="hl hl-${flag.kind} hl-${flag.severity}" title="${escapeHtml(flag.title)}">${escaped}</span>`;
+    return `<span class="hl hl-${flag.kind} hl-${flag.severity}" title="${escapeHtml(localizeFlag(flag, state.language).title)}">${escaped}</span>`;
   }).join('');
 }
 
 function flagCard(flag: Flag): string {
-  const explanation = state.simple ? flag.simpleExplanation : flag.explanation;
+  const text = localizeFlag(flag, state.language);
+  const explanation = state.simple ? text.simple : text.explanation;
   const matches = flag.matches.slice(0, 4).map((match) => `<code>${escapeHtml(match.text)}</code>`).join(' ');
-  const more = flag.matches.length > 4 ? `<span class="small muted">+${flag.matches.length - 4} more</span>` : '';
+  const more = flag.matches.length > 4 ? `<span class="small muted">+${flag.matches.length - 4} ${escapeHtml(tr('moreMatches'))}</span>` : '';
   return `
     <details class="flag-card ${flag.kind} severity-${flag.severity}">
       <summary>
-        <span class="flag-title"><span class="flag-dot" aria-hidden="true"></span><span>${escapeHtml(flag.title)}</span></span>
+        <span class="flag-title"><span class="flag-dot" aria-hidden="true"></span><span>${escapeHtml(text.title)}</span></span>
         <span class="flag-badges">
-          <span class="badge badge-category">${escapeHtml(flag.category)}</span>
-          <span class="badge badge-severity badge-${flag.severity}">${escapeHtml(flag.severity)}</span>
+          <span class="badge badge-category">${escapeHtml(text.category)}</span>
+          <span class="badge badge-severity badge-${flag.severity}">${escapeHtml(text.severity)}</span>
         </span>
       </summary>
       <div class="flag-body">
         <p>${escapeHtml(explanation)}</p>
         <div class="matched-text"><strong>${escapeHtml(tr('matchedText'))}:</strong> ${matches}${more}</div>
-        <p><strong>${escapeHtml(tr('whatToDo'))}:</strong> ${escapeHtml(flag.advice)}</p>
+        <p><strong>${escapeHtml(tr('whatToDo'))}:</strong> ${escapeHtml(text.advice)}</p>
       </div>
     </details>`;
 }
@@ -428,12 +438,13 @@ function renderWhyScore(result: AnalysisResult): string {
     const points = item.points > 0 ? `+${item.points}` : `${item.points}`;
     const meterWidth = Math.round((Math.abs(item.points) / maxPoints) * 100);
     const meterClass = item.points > 0 ? 'meter-positive' : item.points < 0 ? 'meter-negative' : 'meter-neutral';
+    const text = localizeContribution(item, state.language);
     return `
       <li class="contribution-row">
         <div class="contribution-content">
-          <strong>${escapeHtml(item.label)}</strong>
+          <strong>${escapeHtml(text.label)}</strong>
           <span class="small muted">${escapeHtml(contributionSourceLabel(item.source))}</span>
-          <p>${escapeHtml(item.details)}</p>
+          <p>${escapeHtml(text.details)}</p>
           <span class="contribution-meter" aria-hidden="true"><span class="meter-fill ${meterClass}" style="width: ${meterWidth}%"></span></span>
         </div>
         <span class="points ${pointClass}">${points}</span>
@@ -487,7 +498,7 @@ function renderResultsSection(): string {
             <span class="mode-pill">${escapeHtml(modeLabel())}</span>
             <span class="confidence-pill">${escapeHtml(tr('confidence'))}: <strong>${escapeHtml(tr(confidenceKey))}</strong></span>
           </div>
-          <p class="muted confidence-copy">${escapeHtml(assessment.confidenceExplanation)}</p>
+          <p class="muted confidence-copy">${escapeHtml(state.language === 'hi' ? confidenceExplanationHi(assessment.confidenceReason, verdictLabel(assessment.verdict)) : assessment.confidenceExplanation)}</p>
           <p class="small warning-text">${escapeHtml(tr('assistantWarning'))}</p>
         </div>
         <div class="gauge-column">
@@ -524,7 +535,7 @@ function renderResultsSection(): string {
             <span>${escapeHtml(state.copyMessage || tr('copyReply'))}</span>
           </button>
         </div>
-        <pre>${escapeHtml(SAFE_REPLY_TEMPLATE)}</pre>
+        <pre>${escapeHtml(safeReplyTemplate())}</pre>
       </section>
 
       ${renderWhyScore(result)}
@@ -638,6 +649,14 @@ async function performAnalysis(): Promise<void> {
   state.inputMessage = '';
   state.copyMessage = '';
   state.analysis = localResult;
+  if (isMostlyDevanagari(text)) {
+    // The bundled zero-shot and sentence-embedding models are English-only; running them on
+    // Devanagari text only adds noise, so Hindi-script messages use the transparent rules alone.
+    state.aiStatus = 'skipped';
+    saveCurrentAnalysis(localResult);
+    render();
+    return;
+  }
   state.aiStatus = 'pending';
   render();
 
@@ -717,11 +736,11 @@ function handleFile(file: File | undefined): void {
 async function copySafeReply(): Promise<void> {
   let copied = false;
   try {
-    await navigator.clipboard.writeText(SAFE_REPLY_TEMPLATE);
+    await navigator.clipboard.writeText(safeReplyTemplate());
     copied = true;
   } catch {
     const textarea = document.createElement('textarea');
-    textarea.value = SAFE_REPLY_TEMPLATE;
+    textarea.value = safeReplyTemplate();
     textarea.style.position = 'fixed';
     textarea.style.opacity = '0';
     document.body.append(textarea);
