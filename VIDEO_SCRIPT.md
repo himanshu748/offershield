@@ -65,7 +65,7 @@
 **On screen:** Toggle Hindi, toggle dark mode, show mobile-width view or responsive resizing, then scroll to history.
 
 **Narration:**
-“The interface includes Hindi verdict and checklist strings, dark and light themes, keyboard-accessible controls, responsive design, and an ‘Explain like I’m new’ mode. The last ten checks stay only in this browser’s local storage and can be cleared.”
+“The whole analysis result can be switched to Hindi — verdict, red flags, the score breakdown and the safe reply — plus dark and light themes, keyboard-accessible controls, responsive design, and an ‘Explain like I’m new’ mode. The last ten checks stay only in this browser’s local storage and can be cleared.”
 
 ### 2:34–2:45 — Closing
 
@@ -78,4 +78,5 @@
 
 OfferShield — verify before you reply.
 
-TODO: add repository and demo links on the end card before publishing.
+Live demo: https://offershield-woad.vercel.app
+Source code (MIT): https://github.com/himanshu748/offershield
