@@ -1,18 +1,8 @@
 import { pipeline, env } from '@xenova/transformers';
 import { PATTERN_EMBEDDING_TEXT, SCAM_PATTERNS } from '../analysis/scamPatterns';
-import { cosineSimilarity, rowsFromTensor, splitIntoSemanticChunks, truncateForModel } from './similarity';
-import type { MLSignals, PatternSimilarity, ZeroShotScore } from '../analysis/types';
-
-export const ZERO_SHOT_MODEL = 'Xenova/mobilebert-uncased-mnli';
-export const EMBEDDING_MODEL = 'Xenova/all-MiniLM-L6-v2';
-
-export const CANDIDATE_LABELS = [
-  'asks the candidate to pay money',
-  'requests personal identity documents',
-  'pressures the recipient with urgency',
-  'moves the conversation to a messaging app',
-  'is a genuine job offer with a clear interview process',
-] as const;
+import { rowsFromTensor, splitIntoSemanticChunks, truncateForModel } from './similarity';
+import { EMBEDDING_MODEL, ZERO_SHOT_MODEL, runZeroShot, topPatternMatches, type ZeroShotClassifier } from './signals';
+import type { MLSignals } from '../analysis/types';
 
 interface AnalyzeRequest {
   type: 'analyze';
@@ -41,12 +31,6 @@ interface WorkerError {
 }
 
 type WorkerResponse = WorkerProgress | WorkerResult | WorkerError;
-
-type ZeroShotClassifier = (
-  text: string,
-  labels: string[],
-  options: { hypothesis_template: string; multi_label: boolean },
-) => Promise<{ labels: string[]; scores: number[] }>;
 
 type Embedder = (
   texts: string | string[],
@@ -137,14 +121,7 @@ async function analyze(id: number, text: string): Promise<void> {
   explicitProgress(id, 'zero-shot', null, 'zero-shot: preparing classifier');
   const classifier = await loadZeroShot(id);
   const modelText = truncateForModel(text);
-  const classification = await classifier(modelText, [...CANDIDATE_LABELS], {
-    hypothesis_template: 'This job message {}.',
-    multi_label: false,
-  });
-  const zeroShot: ZeroShotScore[] = classification.labels.map((label, index) => ({
-    label,
-    score: classification.scores[index] ?? 0,
-  }));
+  const zeroShot = await runZeroShot(classifier, text);
   explicitProgress(id, 'zero-shot', 100, 'zero-shot: classification complete');
 
   explicitProgress(id, 'embeddings', null, 'embeddings: preparing sentence model');
@@ -152,15 +129,7 @@ async function analyze(id: number, text: string): Promise<void> {
   const chunks = splitIntoSemanticChunks(modelText);
   const inputVectors = rowsFromTensor(await embedder(chunks, { pooling: 'mean', normalize: true }));
   const patternVectors = await getPatternEmbeddings(embedder);
-  const patternMatches: PatternSimilarity[] = SCAM_PATTERNS.map((pattern, patternIndex) => {
-    const patternVector = patternVectors[patternIndex] ?? [];
-    const similarity = inputVectors.reduce((best, inputVector) => Math.max(best, cosineSimilarity(inputVector, patternVector)), 0);
-    return {
-      id: pattern.id,
-      description: pattern.description,
-      similarity,
-    };
-  }).sort((a, b) => b.similarity - a.similarity).slice(0, 5);
+  const patternMatches = topPatternMatches(inputVectors, patternVectors);
   explicitProgress(id, 'embeddings', 100, 'embeddings: similarity complete');
 
   scope.postMessage({

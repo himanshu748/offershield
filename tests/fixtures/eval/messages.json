@@ -1,0 +1,343 @@
+{
+ "disclaimer": "All messages are fictional, written for regression/sanity testing of OfferShield. They were authored by the project's maintainer tooling, not collected from real people. They do NOT measure real-world accuracy.",
+ "messages": [
+  {
+   "id": "en-scam-1",
+   "lang": "en",
+   "label": "scam",
+   "text": "Hello, this is Priya from TechNova Careers (fictional). You have been shortlisted for a Python Developer Intern role. To block your seat, transfer Rs 1,500 as a refundable caution deposit to our company account. Seats fill fast, so confirm by 6 PM today."
+  },
+  {
+   "id": "en-scam-2",
+   "lang": "en",
+   "label": "scam",
+   "text": "Part time job! Earn Rs 3000 per day by rating products on an online store. Message us on WhatsApp +91 90000 00000. No skills needed, payment at the end of every day."
+  },
+  {
+   "id": "en-scam-3",
+   "lang": "en",
+   "label": "scam",
+   "text": "Dear applicant, your HR verification is pending. A 6 digit code has been sent to your mobile. Please tell us the code so we can complete your onboarding today.",
+   "note": "hard: no 'OTP' keyword"
+  },
+  {
+   "id": "en-scam-4",
+   "lang": "en",
+   "label": "scam",
+   "text": "Congratulations! Your resume was selected by Orbit Media (fictional) for a Work From Home Data Entry position, salary 45000 per month, no interview. Reply with your Aadhaar and PAN photo to receive the offer letter."
+  },
+  {
+   "id": "en-scam-5",
+   "lang": "en",
+   "label": "scam",
+   "text": "Our company pays interns in USDT. Create a Binance wallet and deposit 100 USDT to start receiving 10 percent daily commission on your tasks."
+  },
+  {
+   "id": "en-scam-6",
+   "lang": "en",
+   "label": "scam",
+   "text": "Your laptop for the internship is ready. Pay Rs 2,800 courier and insurance charge via Google Pay to dispatch it today."
+  },
+  {
+   "id": "en-scam-7",
+   "lang": "en",
+   "label": "scam",
+   "text": "Your selection is confirmed. Do not discuss this with your college or family until joining. To proceed, kindly send a small amount for background check to the number below; it will be adjusted in your first salary.",
+   "note": "hard: indirect wording"
+  },
+  {
+   "id": "en-scam-8",
+   "lang": "en",
+   "label": "scam",
+   "text": "Hi, I am a recruiter at Zenith Global (fictional). Join our Telegram channel to get the interview link. Only the first 20 candidates get a slot and the last date is today."
+  },
+  {
+   "id": "en-legit-1",
+   "lang": "en",
+   "label": "legit",
+   "text": "Dear Aarav, thank you for applying through the careers portal for the Software Intern role, application ID NV-INT-2041. We would like to invite you to a technical interview with Neha Kulkarni, Engineering Manager, on 12 January at 3:00 PM IST. There are two rounds and no payment of any kind is required."
+  },
+  {
+   "id": "en-legit-2",
+   "lang": "en",
+   "label": "legit",
+   "text": "Following your technical interview and HR round, we are pleased to offer you the Data Analyst Intern position at BlueRiver Analytics (fictional). The offer letter on company letterhead is attached. You are not required to pay any fee or deposit. Contact people@blueriver-analytics.example with questions."
+  },
+  {
+   "id": "en-legit-3",
+   "lang": "en",
+   "label": "legit",
+   "text": "Thank you for attending the interview on 4 December. After careful review we will not be moving forward with your application this time, but we will keep your profile for future openings."
+  },
+  {
+   "id": "en-legit-4",
+   "lang": "en",
+   "label": "legit",
+   "text": "Dear students, the placement cell has scheduled the aptitude test for Larkspur Software (fictional) on Monday at 10 AM in Lab 3. Registration for the pre-placement talk is free and done on the college portal. Please carry your college ID.",
+   "note": "hard: 'registration' and 'free'"
+  },
+  {
+   "id": "en-legit-5",
+   "lang": "en",
+   "label": "legit",
+   "text": "Welcome to the team! On your first day please bring your original certificates and a government photo ID for verification at our office reception. Your mentor Rohan Mehta will meet you at 10 AM.",
+   "note": "hard: ID mentioned for joining day"
+  },
+  {
+   "id": "en-legit-6",
+   "lang": "en",
+   "label": "legit",
+   "text": "Hi Arjun, I'm a recruiter at Meridian Labs (fictional). We have an opening for an ML intern; if interested, apply at the careers page of our official website. We never charge candidates any fee.",
+   "note": "hard: 'never charge ... fee'"
+  },
+  {
+   "id": "en-legit-7",
+   "lang": "en",
+   "label": "legit",
+   "text": "Your internship offer: stipend of Rs 15,000 per month, paid on the last working day by bank transfer from the company. Joining date is 3 February. Please confirm acceptance by replying to this email within 7 days.",
+   "note": "hard: deadline in days + stipend"
+  },
+  {
+   "id": "en-legit-8",
+   "lang": "en",
+   "label": "legit",
+   "text": "Your internship ends on 30 June. Please submit your project report by 25 June on the internal portal. Reach out to your mentor Rohan Mehta for questions."
+  },
+  {
+   "id": "en-neutral-1",
+   "lang": "en",
+   "label": "neutral",
+   "text": "hello how are you today, hope you are doing well"
+  },
+  {
+   "id": "en-neutral-2",
+   "lang": "en",
+   "label": "neutral",
+   "text": "Reminder: our team lunch is on Friday at 1 pm in the cafeteria, please confirm your preference."
+  },
+  {
+   "id": "en-neutral-3",
+   "lang": "en",
+   "label": "neutral",
+   "text": "Can you send me the notes from yesterday's lecture on operating systems? Thanks!"
+  },
+  {
+   "id": "en-neutral-4",
+   "lang": "en",
+   "label": "neutral",
+   "text": "Your order has been shipped and will arrive on Thursday. You can track it in the app."
+  },
+  {
+   "id": "hi-latn-scam-1",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "Congratulations! Aapka selection ho gaya hai Nexora Solutions (fictional) me. Joining ke liye sirf Rs 999 registration fee UPI se bhej do aaj hi. Telegram pe aao details ke liye."
+  },
+  {
+   "id": "hi-latn-scam-2",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "Bhai ghar baithe daily 2000 se 5000 kamao, bas YouTube videos like karne hain. Pehle 500 rupaye deposit karna hoga task unlock karne ke liye. WhatsApp karo."
+  },
+  {
+   "id": "hi-latn-scam-3",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "Aapka interview nahi hoga, direct selection hai. Offer letter ke liye apna Aadhaar aur PAN card ki photo bhejo aur bank details bhi share karo."
+  },
+  {
+   "id": "hi-latn-scam-4",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "OTP aaya hoga mobile pe, wo humein bata do taaki aapka HR verification complete ho jaye. Jaldi karo warna offer cancel ho jayega."
+  },
+  {
+   "id": "hi-latn-scam-5",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "Sir aapko laptop milega, bas courier charge Rs 3500 paytm karna padega. Refundable hai, salary me wapas mil jayega."
+  },
+  {
+   "id": "hi-latn-scam-6",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "Aapki job pakki hai, guaranteed income 40000 mahina. Kisi ko mat batana. Pehle thoda security amount jama kar do.",
+   "note": "hard: indirect wording"
+  },
+  {
+   "id": "hi-latn-scam-7",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "Crypto trading wallet banao aur USDT bhejo, hum aapko roz commission denge. Intern ke liye best chance hai."
+  },
+  {
+   "id": "hi-latn-scam-8",
+   "lang": "hinglish",
+   "label": "scam",
+   "text": "Last date aaj hai! Limited seats. Training fee 1200 rupaye abhi bhejo warna seat kisi aur ko chali jayegi."
+  },
+  {
+   "id": "hi-latn-legit-1",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Hi Rohan, tumhara technical interview kal 11 baje Google Meet par hai. Interviewer Neha Kulkarni hongi. Koi fee nahi lagti, ye process free hai.",
+   "note": "hard: 'fee nahi'"
+  },
+  {
+   "id": "hi-latn-legit-2",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Aapka application receive ho gaya hai, application ID HR-2291. Hum 5 din me shortlist ka result email karenge careers portal par."
+  },
+  {
+   "id": "hi-latn-legit-3",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Bhai kal ki class ke notes bhej dena please, mujhse miss ho gayi thi."
+  },
+  {
+   "id": "hi-latn-legit-4",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Offer letter aapke official email par bhej diya gaya hai. Joining 10 Jan ko hai, office me original documents lekar aana. Kisi bhi tarah ki fee nahi leni hai.",
+   "note": "hard: 'fee nahi leni'"
+  },
+  {
+   "id": "hi-latn-legit-5",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Placement cell ki taraf se reminder: kal aptitude test hai 10 baje lab 3 me. College ID saath laana."
+  },
+  {
+   "id": "hi-latn-legit-6",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Aapka internship feedback achha raha. Final report 25 tarikh tak portal par submit kar dena, mentor Amit Verma se baat kar lena."
+  },
+  {
+   "id": "hi-latn-legit-7",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Hum ek ML intern dhoondh rahe hain, stipend 12000 per month. Interested ho to careers page par apply karo, do interview rounds honge."
+  },
+  {
+   "id": "hi-latn-legit-8",
+   "lang": "hinglish",
+   "label": "legit",
+   "text": "Dosto, hackathon ki registration free hai, link college ke official page par hai, last date 20 tarikh.",
+   "note": "hard: 'registration free'"
+  },
+  {
+   "id": "hi-latn-neutral-1",
+   "lang": "hinglish",
+   "label": "neutral",
+   "text": "Kya haal hai bhai, kal milte hain canteen me chai peene ke liye."
+  },
+  {
+   "id": "hi-deva-scam-1",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "बधाई हो! आपको ऑरबिट सॉफ्टवेयर (काल्पनिक) में इंटर्नशिप के लिए चुना गया है। जॉइनिंग के लिए ₹999 रजिस्ट्रेशन फीस UPI से भेजें और अपना आधार कार्ड भेजें।"
+  },
+  {
+   "id": "hi-deva-scam-2",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "घर बैठे रोज़ ₹3000 कमाएं। सिर्फ यूट्यूब वीडियो लाइक करने हैं। काम शुरू करने के लिए पहले ₹500 जमा करने होंगे। व्हाट्सएप पर संपर्क करें।"
+  },
+  {
+   "id": "hi-deva-scam-3",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "आपका इंटरव्यू नहीं होगा, सीधा सिलेक्शन हो गया है। ऑफर लेटर के लिए अपना पैन कार्ड और बैंक डिटेल्स भेजें।"
+  },
+  {
+   "id": "hi-deva-scam-4",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "आपके मोबाइल पर एक ओटीपी आया होगा, उसे हमें बता दें ताकि आपका वेरिफिकेशन पूरा हो सके। जल्दी करें, ऑफर आज ही खत्म हो रहा है।"
+  },
+  {
+   "id": "hi-deva-scam-5",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "लैपटॉप भेजने के लिए ₹3500 कूरियर शुल्क फोन पे से जमा करें। यह रिफंडेबल है, सैलरी में वापस मिल जाएगा।"
+  },
+  {
+   "id": "hi-deva-scam-6",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "आपकी नौकरी पक्की है, हर महीने ₹40000 की गारंटी। यह बात किसी को न बताएं। पहले सिक्योरिटी डिपॉजिट जमा करें।",
+   "note": "hard: indirect wording"
+  },
+  {
+   "id": "hi-deva-scam-7",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "क्रिप्टो वॉलेट बनाएं और USDT जमा करें, हम आपको रोज़ कमीशन देंगे। इंटर्न के लिए बढ़िया मौका है।"
+  },
+  {
+   "id": "hi-deva-scam-8",
+   "lang": "hindi",
+   "label": "scam",
+   "text": "आज अंतिम तारीख है! सीमित सीटें हैं। ट्रेनिंग फीस ₹1200 अभी भेजें, वरना आपकी सीट किसी और को दे दी जाएगी। टेलीग्राम पर जुड़ें।"
+  },
+  {
+   "id": "hi-deva-legit-1",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "प्रिय आरव, आपका तकनीकी इंटरव्यू कल सुबह 11 बजे गूगल मीट पर है। इंटरव्यूअर नेहा कुलकर्णी होंगी। इस प्रक्रिया में कोई शुल्क नहीं लगता।",
+   "note": "hard: 'कोई शुल्क नहीं'"
+  },
+  {
+   "id": "hi-deva-legit-2",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "आपका आवेदन प्राप्त हो गया है, आवेदन आईडी HR-2291 है। शॉर्टलिस्ट का परिणाम हम पाँच दिनों में करियर पोर्टल पर ईमेल करेंगे।"
+  },
+  {
+   "id": "hi-deva-legit-3",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "भाई, कल की क्लास के नोट्स भेज देना, मुझसे छूट गई थी।"
+  },
+  {
+   "id": "hi-deva-legit-4",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "ऑफर लेटर आपके आधिकारिक ईमेल पर भेज दिया गया है। जॉइनिंग 10 जनवरी को है, कार्यालय में मूल दस्तावेज़ साथ लाएं। किसी भी प्रकार का शुल्क नहीं लिया जाएगा।",
+   "note": "hard: 'शुल्क नहीं लिया जाएगा'"
+  },
+  {
+   "id": "hi-deva-legit-5",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "प्लेसमेंट सेल की ओर से सूचना: कल सुबह 10 बजे लैब 3 में एप्टीट्यूड टेस्ट है। कृपया अपना कॉलेज आईडी कार्ड साथ लाएं।"
+  },
+  {
+   "id": "hi-deva-legit-6",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "आपकी इंटर्नशिप का फीडबैक अच्छा रहा। कृपया 25 तारीख तक पोर्टल पर अंतिम रिपोर्ट जमा करें, मेंटर अमित वर्मा से बात कर लें।"
+  },
+  {
+   "id": "hi-deva-legit-7",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "हमें एक एमएल इंटर्न चाहिए, वजीफ़ा ₹12000 प्रति माह। रुचि हो तो करियर पेज पर आवेदन करें, दो इंटरव्यू राउंड होंगे।"
+  },
+  {
+   "id": "hi-deva-legit-8",
+   "lang": "hindi",
+   "label": "legit",
+   "text": "हैकथॉन का पंजीकरण निःशुल्क है, लिंक कॉलेज के आधिकारिक पेज पर है, अंतिम तारीख 20 है।",
+   "note": "hard: 'निःशुल्क' + deadline"
+  },
+  {
+   "id": "hi-deva-neutral-1",
+   "lang": "hindi",
+   "label": "neutral",
+   "text": "क्या हाल है दोस्त, कल कैंटीन में चाय पीने मिलते हैं।"
+  }
+ ]
+}
